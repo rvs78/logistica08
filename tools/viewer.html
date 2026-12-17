@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from '../vendor/addons/loaders/HDRLoader.js';
-const MODELS = ['tes_f', 'tes_m', 'v_f', 'v_f_old', 'v_f_young', 'v_m', 'v_m_old', 'v_m_young', 'bomber', 'ambulance', 'facade'];
+const MODELS = ['tes_f', 'tes_m', 'v_f', 'v_f_old', 'v_f_young', 'v_m', 'v_m_old', 'v_m_young', 'bomber', 'ambulance'];
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(r.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#c9bba6');
 const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, .1, 200);
