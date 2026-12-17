@@ -26,12 +26,14 @@ const q = new URLSearchParams(location.search); sel.value = q.get('m') || 'tes_f
 async function load(n) {
   if (obj) scene.remove(obj);
   try {
-    const g = await new GLTFLoader().loadAsync(`../assets/models/${n}.glb`); obj = g.scene; scene.add(obj);
-    obj.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { if (m.transparent || m.alphaTest) { m.transparent = false; m.alphaTest = /eye/i.test(m.name) ? 0 : .45; m.depthWrite = true; } if (/eye/i.test(m.name) && m.map) { m.transparent = false; } }); });
+    const g = await new GLTFLoader().loadAsync(`../assets/models/${n}.glb`); obj = g.scene; scene.add(obj); window.__obj = obj;
+    if (q.get('ds')) obj.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { m.side = THREE.DoubleSide; }); });
+    obj.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { m.depthWrite = true; if (/brow|lash|hair|ponytail|bob0|short0|long0|braid|afro/i.test(m.name)) { m.transparent = false; m.alphaTest = .45; } else if (m.transparent) { m.transparent = false; m.alphaTest = 0; } if (/eye/i.test(m.name) && m.map) { m.transparent = false; } }); });
     const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     const d = Math.max(size.x, size.y, size.z) * 1.6; cam.position.set(c.x + d * .7, c.y + d * .35, c.z + d); cam.lookAt(c);
+    if (q.get('face')) { const hy = box.max.y - size.y * .075; cam.position.set(c.x + .15, hy, c.z + (q.get('face') === 'back' ? .75 : -.75)); cam.lookAt(c.x, hy, c.z); }
     mixer = new THREE.AnimationMixer(obj); clips = g.animations; asel.innerHTML = ''; clips.forEach(a => asel.add(new Option(a.name, a.name)));
-    if (clips.length) { asel.value = q.get('a') || clips[0].name; mixer.clipAction(clips.find(c => c.name === asel.value)).play(); }
+    if (clips.length && q.get('a') !== 'none') { asel.value = q.get('a') || clips[0].name; mixer.clipAction(clips.find(c => c.name === asel.value)).play(); }
     document.getElementById('info').textContent = `${size.x.toFixed(2)}×${size.y.toFixed(2)}×${size.z.toFixed(2)} m · ${clips.length} animacions`;
     window.__ready = true;
   } catch (e) { document.getElementById('info').textContent = 'No trobat: ' + n; }

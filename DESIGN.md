@@ -1,5 +1,7 @@
 # DESIGN · «Rèplica BCN»
 
+> **Des del 17-12-2026 mana `DESIGN-BRIEF.md` (rediseny «videojoc», tema «Torn de nit · SEM»).** Aquest document descriu el sistema de l'F1, que es manté al box de triatge clínic.
+
 Mateix sistema visual que logistica06–07 (presentacions del mòdul) a les pantalles de fora del joc: navy `#1E2742`, tinta `#2B3142`, terracota `#A9502A` per a l'urgència i els avisos del CECAT, DM Serif Display als títols, DM Sans a la interfície (Atkinson Hyperlegible opcional), icones Tabler (traç 2 px).
 
 Colors de triatge (mai sols: sempre amb lletra, paraula i forma):

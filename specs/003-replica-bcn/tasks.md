@@ -23,7 +23,7 @@
 - [x] T14 Terminologia SEM: unitat SVB Glòries 1, PMA, Àrea Sanitària, zones del PMA; livery Battenberg verd fluorescent
 - [ ] T15 Geometria real d'OpenStreetMap (Diagonal, Gran Via, Glòries)
 - [ ] T16 Tasques secundàries: senyalitzar una fuga de gas, informar el CECAT d'un edifici en ruïna
-- [ ] T17 Validar l'uniforme del SEM amb el professor (`UNIFORM` a `data/scenario.js`)
+- [x] T17 Uniforme i ambulància del SEM segons les fotos del professor (17-12-2026)
 
 # Tasques · F3 art i so (17-12-2026, avançada a petició del professor)
 - [x] T18 Eines: Blender 4.5 LTS, Blender MCP (registrat a Claude Code), MPFB 2 + MakeHuman CC0, Piper TTS amb veus ca/es
@@ -34,3 +34,9 @@
 - [x] T23 Ambient de ciutat i música per capes (conducció, urgència, box)
 - [ ] T24 Vídeo d'introducció (lemo-opuscar / HyperFrames)
 - [ ] T25 Comprimir els GLB (meshopt) i mesurar rendiment en un portàtil del centre
+
+# Tasques · Rediseny «videojoc» (design-team, 17-12-2026)
+- [x] T26 DESIGN-BRIEF.md (tema «Torn de nit · SEM») i lletra Barlow Condensed (OFL)
+- [x] T27 Motion graphic d'intro (js/intro.js), es pot saltar i respecta reduced motion
+- [x] T28 Pantalla de títol amb menú i «Fitxa del TES»; selecció de TES amb models 3D (js/preview.js)
+- [x] T29 HUD i «Informe del torn» (qualificació S–D) amb el nou sistema (css/game.css)

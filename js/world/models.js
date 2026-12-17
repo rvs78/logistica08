@@ -6,14 +6,18 @@ import { clone } from '../../vendor/addons/utils/SkeletonUtils.js';
 
 const NAMES = ['tes_f', 'tes_m', 'v_f', 'v_f_old', 'v_f_young', 'v_m', 'v_m_old', 'v_m_young', 'bomber', 'ambulance'];
 
+const HAIR = /brow|lash|hair|ponytail|bob0|short0|long0|braid|afro/i;
 // Cabells i celles amb retall d'alfa (sense ordenació de transparències); ulls opacs.
-function fixMaterials(root) {
+export function fixMaterials(root) {
   root.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = false;
     [].concat(o.material).forEach(m => {
+      m.depthWrite = true; // GLTFLoader la desactiva als materials BLEND: sense ella, el pell no tapa el que hi ha darrere
       if (/eye/i.test(m.name) && !/brow|lash/i.test(m.name)) { m.transparent = false; m.alphaTest = 0; }
-      else if (m.transparent || m.alphaTest) { m.transparent = false; m.alphaTest = .45; m.depthWrite = true; }
+      else if (HAIR.test(m.name)) { m.transparent = false; m.alphaTest = .45; m.depthWrite = true; }
+      else if (m.transparent) { m.transparent = false; m.alphaTest = 0; m.depthWrite = true; }
+      if (/shoes/i.test(m.name) && m.color) m.color.multiplyScalar(.4); // calçat i mitjons foscos
     });
   });
 }

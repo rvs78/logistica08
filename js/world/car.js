@@ -4,8 +4,8 @@ import { BOUNDS } from '../../data/scenario.js';
 
 export function ambulanceMesh() {
   const g = new THREE.Group();
-  // Patró Battenberg verd fluorescent (nova imatge de les ambulàncies del SEM, 2026).
-  const base = new THREE.MeshLambertMaterial({ color: '#f3f5f2' }), green = new THREE.MeshLambertMaterial({ color: '#7cf000', emissive: '#1c3a00' });
+  // Carrosseria groga amb quadres vermells (referència del professor, 17-12-2026).
+  const base = new THREE.MeshLambertMaterial({ color: '#e6e10a' }), green = new THREE.MeshLambertMaterial({ color: '#d81e1e' });
   const white = new THREE.MeshLambertMaterial({ color: '#f4f4f1' }), glass = new THREE.MeshLambertMaterial({ color: '#27313d' });
   const box = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.5, 4.1), base); box.position.set(0, 1.65, -.6);
   const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.7, 1.7), base); cab.position.set(0, 1.25, 2.2);

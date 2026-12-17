@@ -13,13 +13,19 @@ D = L.get_user_data()
 p = lambda *a: os.path.join(D, *a)
 
 # Uniforme del SEM (mateixos colors que UNIFORM a data/scenario.js; pendent de validar).
-U = dict(jacket=(0.84, 0.94, 0.0), shoulders=(0.11, 0.42, 0.23), reflect=(0.85, 0.88, 0.9), trousers=(0.14, 0.2, 0.25), boots=(0.06, 0.06, 0.06))
-FIRE = dict(jacket=(0.08, 0.1, 0.16), shoulders=(0.08, 0.1, 0.16), reflect=(0.9, 0.85, 0.2), trousers=(0.08, 0.1, 0.16), boots=(0.05, 0.05, 0.05))
+def srgb(hexs):
+  """Color sRGB (#rrggbb) → lineal (els colors de vèrtex del glTF són lineals)."""
+  c = [int(hexs[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+  return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
+# Uniforme del SEM segons la foto de referència del professor (17-12-2026): jaqueta groc fluorescent,
+# part baixa, coll i avantbraços taronja fluorescent, bandes reflectants; pantaló blau marí amb bandes; botes negres.
+U = dict(jacket=srgb('#f2e800'), accent=srgb('#ff6a13'), reflect=srgb('#d6dade'), trousers=srgb('#1b2333'), boots=srgb('#121212'), legband=srgb('#ff6a13'))
+FIRE = dict(jacket=srgb('#1d2333'), accent=srgb('#1d2333'), reflect=srgb('#e7d23a'), trousers=srgb('#1d2333'), boots=srgb('#121212'), legband=srgb('#e7d23a'))
 
 PEOPLE = {
   # nom: (gènere 0 dona/1 home, edat 0..1, pes, múscul, pell, proxy, roba, cabells, uniforme)
-  'tes_f': (0.0, 0.45, 0.5, 0.55, 'young_caucasian_female', 'female1605', ['male_casualsuit03', 'shoes03'], 'ponytail01', U),
-  'tes_m': (1.0, 0.45, 0.5, 0.6, 'young_caucasian_male', 'male1591', ['male_casualsuit03', 'shoes03'], 'short02', U),
+  'tes_f': (0.0, 0.4, 0.45, 0.35, 'young_caucasian_female', None, ['male_casualsuit03', 'shoes03'], 'long01', U),
+  'tes_m': (1.0, 0.45, 0.5, 0.6, 'young_caucasian_male', None, ['male_casualsuit03', 'shoes03'], 'short02', U),
   'v_f': (0.0, 0.5, 0.55, 0.5, 'middleage_caucasian_female', 'female1605', ['female_casualsuit01', 'shoes03'], 'bob01', None),
   'v_f_old': (0.0, 0.9, 0.6, 0.35, 'old_caucasian_female', 'female1605', ['female_elegantsuit01', 'shoes04'], 'bob02', None),
   'v_f_young': (0.0, 0.25, 0.45, 0.5, 'young_african_female', 'female1605', ['female_casualsuit02', 'shoes03'], 'long01', None),
@@ -31,21 +37,32 @@ PEOPLE = {
 
 def shrink_images(px=512):
   for im in bpy.data.images:
-    n = im.name.lower(); size = 128 if ('eye' in n) else 256 if ('shoes' in n or 'brow' in n) else px
+    n = im.name.lower(); size = 128 if ('eye' in n and 'lash' not in n) else 256 if ('shoes' in n or 'brow' in n) else px
     if im.size[0] > size: im.scale(size, size)
 
 def uniform_colors(obj, height, C):
-  """Pinta l'uniforme amb colors de vèrtex segons l'alçada relativa (jaqueta, bandes reflectants, pantaló, botes)."""
+  """Pinta l'uniforme amb colors de vèrtex segons l'alçada relativa i si el vèrtex és de la màniga."""
+  # Subdivideix la peça abans de pintar perquè les bandes quedin nítides.
+  for md in list(obj.modifiers):
+    if md.type == 'SUBSURF':
+      md.show_viewport = True; md.levels = max(md.levels, 1); bpy.context.view_layer.objects.active = obj; bpy.ops.object.modifier_apply(modifier=md.name)
   me = obj.data
   attr = me.color_attributes.get('uniform') or me.color_attributes.new('uniform', 'FLOAT_COLOR', 'POINT')
   mw = obj.matrix_world
   z0, z1 = height
   for v in me.vertices:
-    w = mw @ v.co; h = (w.z - z0) / (z1 - z0)
+    w = mw @ v.co; h = (w.z - z0) / (z1 - z0); ax = abs(w.x) / (z1 - z0)
+    sleeve = ax > 0.125 and h > 0.46
     if h < 0.07: c = C['boots']
-    elif h < 0.5: c = C['reflect'] if 0.2 < h < 0.235 else C['trousers']
-    elif h > 0.79: c = C['shoulders']
-    elif 0.565 < h < 0.59 or 0.625 < h < 0.65: c = C['reflect']
+    elif h < 0.5:   # pantaló amb bandes a la canyella: reflectant · taronja · reflectant
+      c = C['reflect'] if (0.135 < h < 0.155 or 0.19 < h < 0.21) else C['legband'] if 0.155 <= h <= 0.19 else C['trousers']
+    elif sleeve:    # màniga: groc a dalt, taronja a l'avantbraç, bandes reflectants al braç i a l'avantbraç
+      if 0.655 < h < 0.675 or 0.545 < h < 0.565: c = C['reflect']
+      elif h < 0.655: c = C['accent']
+      else: c = C['jacket']
+    elif h > 0.8: c = C['accent']                                   # coll
+    elif h < 0.575: c = C['accent']                                 # part baixa de la jaqueta
+    elif 0.575 <= h < 0.6 or 0.655 < h < 0.68: c = C['reflect']     # bandes de cintura i pit
     else: c = C['jacket']
     attr.data[v.index].color = (*c, 1.0)
   me.color_attributes.active_color = attr
@@ -86,10 +103,10 @@ def make_actions(arm):
   arm_down = {}
   for side in 'lr':
     a, s = ax['upperarm_' + side]; pb = arm.pose.bones['upperarm_' + side]; best = (9, 0)
-    for deg in range(0, 90, 5):
+    for deg in range(0, 100, 4):
       pb.rotation_euler = (0, 0, 0); setattr(pb.rotation_euler, a.lower(), s * math.radians(deg)); bpy.context.view_layer.update()
       hz = (arm.matrix_world @ arm.pose.bones['hand_' + side].tail).z; tz = (arm.matrix_world @ arm.pose.bones['thigh_' + side].head).z
-      err = abs(hz - (tz - 0.05))
+      err = abs(hz - (tz - 0.24))
       if err < best[0]: best = (err, math.radians(deg))
     pb.rotation_euler = (0, 0, 0); arm_down[side] = best[1]
   bpy.context.view_layer.update()
@@ -130,19 +147,39 @@ def build(name, spec):
   bpy.ops.wm.read_factory_settings(use_empty=True)
   macro = T.get_default_macro_info_dict()
   macro.update(gender=gender, age=age, weight=weight, muscle=muscle)
+  female = gender < 0.5
+  if female:   # trets femenins: proporcions idealitzades, menys múscul i ètnia definida per la pell
+    macro.update(proportions=0.8, cupsize=0.6, firmness=0.6, muscle=min(muscle, 0.4))
+  if 'caucasian' in skin: macro['race'] = {'caucasian': 0.85, 'asian': 0.075, 'african': 0.075}
+  elif 'african' in skin: macro['race'] = {'caucasian': 0.1, 'asian': 0.05, 'african': 0.85}
+  elif 'asian' in skin: macro['race'] = {'caucasian': 0.1, 'asian': 0.85, 'african': 0.05}
   bm = H.create_human(macro_detail_dict=macro, scale=0.1)
   H.add_builtin_rig(bm, 'game_engine')
-  H.add_mhclo_asset(p('proxymeshes', proxy, proxy + '.proxy'), bm, asset_type='Proxymeshes', subdiv_levels=0)
+  # Proxy lleuger per a les víctimes (es veuen de lluny); malla completa per als TES (primer pla a la selecció).
+  if proxy: H.add_mhclo_asset(p('proxymeshes', proxy, proxy + '.proxy'), bm, asset_type='Proxymeshes', subdiv_levels=0)
   H.add_mhclo_asset(p('eyes', 'low-poly', 'low-poly.mhclo'), bm, asset_type='Eyes', subdiv_levels=0)
-  H.add_mhclo_asset(p('eyebrows', 'eyebrow001', 'eyebrow001.mhclo'), bm, asset_type='Eyebrows', subdiv_levels=0)
-  for c in clothes: H.add_mhclo_asset(p('clothes', c, c + '.mhclo'), bm, asset_type='Clothes', subdiv_levels=0)
+  brow = 'eyebrow006' if female else 'eyebrow001'
+  H.add_mhclo_asset(p('eyebrows', brow, brow + '.mhclo'), bm, asset_type='Eyebrows', subdiv_levels=0)
+  if female: H.add_mhclo_asset(p('eyelashes', 'eyelashes02', 'eyelashes02.mhclo'), bm, asset_type='Eyelashes', subdiv_levels=0)
+  for c in clothes: H.add_mhclo_asset(p('clothes', c, c + '.mhclo'), bm, asset_type='Clothes', subdiv_levels=1 if (colors and not c.startswith('shoes')) else 0)
   H.add_mhclo_asset(p('hair', hair, hair + '.mhclo'), bm, asset_type='Hair', subdiv_levels=0)
   H.set_character_skin(p('skins', skin, skin + '.mhmat'), bm, skin_type='GAMEENGINE')
   zs = [(bm.matrix_world @ v.co).z for v in bm.data.vertices]
   height = (min(zs), max(zs))
   arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
-  # Treu la malla base (ja hi ha el proxy) i els objectes auxiliars.
-  bpy.data.objects.remove(bm, do_unlink=True)
+  if proxy:
+    bpy.data.objects.remove(bm, do_unlink=True)   # ja hi ha el proxy
+  else:
+    # Malla completa: elimina la geometria auxiliar (helpers) de MakeHuman i qualsevol modificador que no sigui l'armadura.
+    bpy.context.view_layer.objects.active = bm
+    if bm.data.shape_keys:   # congela les formes (macros) i treu les shape keys: el GLB passa de 8 MB a ~1,5 MB
+      bm.select_set(True); bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
+    for md in list(bm.modifiers):
+      if md.type != 'ARMATURE':
+        md.show_viewport = True
+        try: bpy.ops.object.modifier_apply(modifier=md.name)
+        except Exception: bm.modifiers.remove(md)
+    # La geometria auxiliar ja l'ha tret el modificador de màscara de MPFB en aplicar-lo.
   if colors:
     for o in bpy.data.objects:
       if o.type == 'MESH' and any(o.name.endswith(c) for c in clothes if not c.startswith('shoes')): uniform_colors(o, height, colors)

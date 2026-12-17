@@ -121,14 +121,15 @@ export const RADIO = {
   allDone: ['CECOS', 'SVB Glòries 1, no queden avisos pendents a la vostra zona. Bona feina: tanqueu l\'operació i feu el balanç.']
 };
 
-// Uniforme del TES (avatar). PENDENT DE VALIDAR pel professor: colors aproximats d'un uniforme d'alta visibilitat del SEM.
-// Ambulàncies 2026: patró Battenberg verd fluorescent (premsa del SEM, abril 2026).
+// Uniforme del TES (avatar), segons la foto de referència del professor (17-12-2026): jaqueta groc fluorescent amb la part
+// baixa, el coll i els avantbraços taronja fluorescent i bandes reflectants; pantaló blau marí amb bandes; botes negres.
+// Ambulàncies: carrosseria groga amb franja de quadres vermells i grocs i estrella de la vida blava (referència del professor).
 export const UNIFORM = {
-  jacket: '#d7f000',     // jaqueta d'alta visibilitat
-  shoulders: '#1c6b3a',  // espatlles i laterals
-  reflect: '#e9eef2',    // bandes reflectants
-  trousers: '#24343f',   // pantaló
-  boots: '#151515',
+  jacket: '#f2e800',     // groc fluorescent
+  shoulders: '#ff6a13',  // taronja fluorescent (coll, part baixa i avantbraços)
+  reflect: '#d6dade',    // bandes reflectants
+  trousers: '#1b2333',   // pantaló blau marí
+  boots: '#121212',
   label: 'SEM'
 };
 export const AVATARS = {

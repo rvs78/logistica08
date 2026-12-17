@@ -7,13 +7,15 @@ import { startPlay, clockOf, FAST } from './play.js';
 import { openBox } from './triage/box.js';
 import { hasWebGL } from './world/game.js';
 import { preloadAssets } from './world/materials.js';
+import { playIntro, mapBackdrop, reducedMotion } from './intro.js';
+import { modelPreview } from './preview.js';
 import { loadModels } from './world/models.js';
 import { buildReport } from './report.js';
 import { $, $$, esc, ic, dialog, toast } from './ui.js';
 import * as sfx from './audio/sfx.js';
 
 const app = $('#app');
-let s = null, play = null;
+let s = null, play = null, previews = [];
 const save = () => { if (!s) return; try { localStorage.setItem(STORE + ':' + s.email, JSON.stringify(s)); localStorage.setItem(STORE, s.email); } catch { /* */ } };
 const fresh = (email, name) => ({ v: VERSION, email, name, created: Date.now(), attempts: [], game: null, view: 'brief', seen: false });
 function newGame() {
@@ -28,29 +30,33 @@ function newGame() {
 /* ---------------- Capçalera ---------------- */
 function header() {
   const hdr = $('#hdr');
-  if (s && s.view === 'play') { hdr.hidden = true; return; }
+  if (!s || s.view === 'play') { hdr.hidden = true; return; }
   hdr.hidden = false;
   hdr.innerHTML = `
-    <a class="brand" href="#" id="home" aria-label="${APP_NAME}">${mark()}<span><b>${APP_NAME}</b><small>${ACTIVITY} · ${GROUP}</small></span></a>
+    <a class="brand" href="#" id="home">${mark()}<span><b>${APP_NAME}</b><small>${ACTIVITY} · ${GROUP}</small></span></a>
     ${s ? `<div class="score"><span class="who" title="${esc(s.email)}">${esc(s.name)}</span></div>
     <nav class="tools">
+      <button class="iconbtn" id="b-opts" aria-label="Opcions" title="Opcions">${ic('adjustments')}</button>
       <button class="iconbtn" id="b-help" aria-label="Instruccions" title="Instruccions">${ic('help')}</button>
       <button class="iconbtn" id="b-out" aria-label="Surt" title="Surt">${ic('logout')}</button>
     </nav>` : '<span></span>'}`;
   $('#home').onclick = e => e.preventDefault();
   if (!s) return;
   $('#b-help').onclick = () => briefing();
+  $('#b-opts').onclick = () => options();
   $('#b-out').onclick = () => {
     const d = dialog('Vols sortir?', `<p>La partida queda desada en aquest navegador. Si tornes a entrar amb el mateix correu, continues on ho havies deixat.</p>
       <div class="row end"><button class="btn ghost" data-close>Cancel·la</button><button class="btn" id="bye">${ic('logout')} Surt</button></div>`);
     $('#bye', d.el).onclick = () => { save(); s = null; d.close(); render(); };
   };
 }
-const mark = () => `<svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#C62828"/><path d="M20 10v20M10 20h20" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>`;
+const mark = () => `<svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M8 3h29v29l-5 5H3V8z" fill="#f2e800"/><path d="M11 27l9-14 9 14" fill="none" stroke="#141400" stroke-width="4.5" stroke-linejoin="round"/><path d="M8 33h25" stroke="#ff6a13" stroke-width="3"/></svg>`;
 
 /* ---------------- Encaminament ---------------- */
 function render() {
   if (play) { play.dispose(); play = null; }
+  if (titleBg && (s || document.body.dataset.screen !== 'login')) { titleBg.stop(); titleBg = null; }
+  previews.forEach(p => p.stop()); previews = [];
   header();
   if (!s) return login();
   document.body.dataset.screen = s.view;
@@ -79,36 +85,54 @@ function coverSVG() {
     <rect x="214" y="130" width="70" height="20" fill="#c62828" opacity=".85"/>
   </svg>`;
 }
+let titleBg = null;
 function login() {
   document.body.dataset.screen = 'login';
   app.innerHTML = `
-  <section class="login">
-    <div class="lcol">
-      <p class="kicker">${esc(MODULE)} · ${GROUP} · ${RA}</p>
-      <h1>Rèplica <em>BCN</em></h1>
-      <p class="lead">Terratrèmol a Barcelona. Són les 12:42, <b>H+6</b>. Condueixes una ambulància SVB del SEM per l'Eixample, atens els avisos en l'ordre que decideixis i portes les víctimes a l'<b>hospital de campanya de les Glòries</b>. Allà fas el <b>triatge START</b> en primera persona.</p>
-      <form id="lg" novalidate>
-        <label class="field">Nom i cognoms<input name="name" autocomplete="name" required placeholder="Com sortirà a l'informe"></label>
-        <label class="field">Correu de l'institut<input name="email" type="email" autocomplete="email" required placeholder="nom@isvh.cat"></label>
-        <label class="field">Contrasenya de classe<input name="pass" type="password" autocomplete="current-password" required></label>
-        <button class="btn big">${ic('player-play')} Entra</button>
-        <p class="err" id="lgErr" role="alert"></p>
-      </form>
-      <p class="note">${ic('device-floppy')} La partida es desa en aquest navegador. Si tornes a entrar amb el mateix correu, continues on ho havies deixat.</p>
+  <section class="title-screen">
+    <canvas class="ts-bg" aria-hidden="true"></canvas>
+    <div class="ts-grain" aria-hidden="true"></div>
+    <header class="ts-top"><span class="ts-unit">${ic('ambulance')} SEM · ${UNIT}</span><span class="ts-meta">${esc(MODULE)} · ${GROUP} · ${RA}</span></header>
+    <div class="ts-main">
+      <div class="ts-logo">
+        <p class="ts-kicker">06:42 · Terratrèmol M6,1 · Barcelona</p>
+        <h1 class="ts-h1"><span>Rèplica</span><span class="bcn">BCN</span></h1>
+        <p class="ts-band" aria-hidden="true"></p>
+        <p class="ts-lead">Ets TES del SEM. Sis hores després del terratrèmol, recorre l'Eixample, troba les víctimes, porta-les al PMA de les Glòries i fes-hi el <b>triatge START</b>.</p>
+        <nav class="ts-menu" aria-label="Menú principal">
+          <button class="mi primary" data-m="start">${ic('player-play')}<span>Comença</span></button>
+          <button class="mi" data-m="how">${ic('help')}<span>Com es juga</span></button>
+          <button class="mi" data-m="opts">${ic('adjustments')}<span>Opcions</span></button>
+          <button class="mi" data-m="intro">${ic('refresh')}<span>Torna a veure la intro</span></button>
+        </nav>
+      </div>
+      <aside class="ts-card" aria-labelledby="idT">
+        <p class="ts-card-k">Identificació</p>
+        <h2 id="idT">Fitxa del TES</h2>
+        <form id="lg" novalidate>
+          <label class="field">Nom i cognoms<input name="name" autocomplete="name" required placeholder="Com sortirà a l'informe"></label>
+          <label class="field">Correu de l'institut<input name="email" type="email" autocomplete="email" required placeholder="nom@isvh.cat"></label>
+          <label class="field">Contrasenya de classe<input name="pass" type="password" autocomplete="current-password" required></label>
+          <button class="btn big cta">${ic('player-play')} Entra de torn</button>
+          <p class="err" id="lgErr" role="alert"></p>
+        </form>
+        <p class="note">${ic('device-floppy')} La partida es desa en aquest navegador: amb el mateix correu continues on ho havies deixat.</p>
+      </aside>
     </div>
-    <div class="lart">
-      <figure class="ltile">${coverSVG()}
-        <figcaption><span class="u">UD3 · La resposta · Atenció sanitària</span><b>Troba, trasllada i classifica: START a l'hospital de campanya</b>
-          <span class="mchain" aria-hidden="true"><i>1 Avisos</i><i>2 Primer contacte</i><i>3 Trasllat</i><i>4 Triatge START</i><i>5 Balanç</i></span></figcaption>
-      </figure>
-    </div>
-    <footer class="lfoot">
+    <footer class="ts-foot">
       <img src="./assets/img/isvh.webp" alt="${SCHOOL}" width="640" height="188">
       <p><b>${esc(MODULE)}</b><span>${COURSE} · ${GROUP}</span></p>
-      <p><b>${APP_NAME}</b><span>${ACTIVITY}</span></p>
       <p><b>${AUTHOR}</b><a href="mailto:${EMAIL}">${ic('mail')} ${EMAIL}</a></p>
     </footer>
   </section>`;
+  titleBg && titleBg.stop(); titleBg = mapBackdrop($('.ts-bg'));
+  $$('.ts-menu .mi').forEach(b => b.onclick = () => {
+    const m = b.dataset.m;
+    if (m === 'start') { const c = $('.ts-card'); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); c.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }); $('#lg input[name=name]').focus({ preventScroll: true }); }
+    if (m === 'opts') options();
+    if (m === 'how') briefing();
+    if (m === 'intro') playIntro().then(() => $('.ts-menu .mi')?.focus());
+  });
   $('#lg').onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target), err = $('#lgErr');
@@ -127,6 +151,28 @@ function login() {
   };
 }
 
+/* ---------------- Opcions (abans d'entrar; es desen al navegador) ---------------- */
+const PREFS_KEY = 'rbcn-prefs';
+export const prefs = (() => { try { return { sound: true, reduce: false, quality: 'mid', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { return { sound: true, reduce: false, quality: 'mid' }; } })();
+function applyPrefs() {
+  document.documentElement.classList.toggle('no-motion', !!prefs.reduce);
+  sfx.setMuted(!prefs.sound); dispatchEvent(new Event('rbcn-motion'));
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* */ }
+}
+applyPrefs();
+function options() {
+  const d = dialog(`${ic('adjustments')} Opcions`, `
+    <form class="opts" id="opF">
+      <label class="tgl"><input type="checkbox" name="sound" ${prefs.sound ? 'checked' : ''}> <span><b>So i veus</b><small>Ràdio del CECOS i el CECAT, víctimes, sirena, ambient i música.</small></span></label>
+      <label class="tgl"><input type="checkbox" name="reduce" ${prefs.reduce ? 'checked' : ''}> <span><b>Redueix el moviment</b><small>Atura la intro, els fons animats, el gir dels personatges i la sacsejada de les rèpliques.</small></span></label>
+      <label class="field">Qualitat gràfica del joc <select name="quality"><option value="low">Baixa · portàtils senzills</option><option value="mid">Mitjana</option><option value="high">Alta</option></select></label>
+      <div class="row end"><button class="btn cta" data-close>${ic('check')} Fet</button></div>
+    </form>`);
+  const f = $('#opF', d.el); f.quality.value = prefs.quality;
+  f.onchange = () => { prefs.sound = f.sound.checked; prefs.reduce = f.reduce.checked; prefs.quality = f.quality.value; if (s) s.quality = prefs.quality; applyPrefs(); };
+  f.onsubmit = e => e.preventDefault();
+}
+
 /* ---------------- Avatar ---------------- */
 function avatarSVG(k) {
   const A = AVATARS[k], U = UNIFORM;
@@ -136,12 +182,15 @@ function avatarSVG(k) {
     <rect x="40" y="160" width="17" height="5" fill="${U.reflect}"/><rect x="63" y="160" width="17" height="5" fill="${U.reflect}"/>
     <rect x="38" y="180" width="21" height="10" rx="3" fill="${U.boots}"/><rect x="61" y="180" width="21" height="10" rx="3" fill="${U.boots}"/>
     <rect x="${k === 'f' ? 35 : 32}" y="62" width="${k === 'f' ? 50 : 56}" height="62" rx="10" fill="${U.jacket}"/>
-    <rect x="${k === 'f' ? 35 : 32}" y="62" width="${k === 'f' ? 50 : 56}" height="12" rx="6" fill="${U.shoulders}"/>
+    <rect x="${k === 'f' ? 35 : 32}" y="108" width="${k === 'f' ? 50 : 56}" height="16" rx="6" fill="${U.shoulders}"/>
+    <path d="M52 62 l8 9 l8 -9" fill="${U.shoulders}"/>
     <rect x="${k === 'f' ? 35 : 32}" y="98" width="${k === 'f' ? 50 : 56}" height="5" fill="${U.reflect}"/><rect x="${k === 'f' ? 35 : 32}" y="108" width="${k === 'f' ? 50 : 56}" height="5" fill="${U.reflect}"/>
     <rect x="${k === 'f' ? 22 : 19}" y="66" width="13" height="52" rx="6" fill="${U.jacket}"/><rect x="${k === 'f' ? 85 : 88}" y="66" width="13" height="52" rx="6" fill="${U.jacket}"/>
+    <rect x="${k === 'f' ? 22 : 19}" y="92" width="13" height="26" rx="5" fill="${U.shoulders}"/><rect x="${k === 'f' ? 85 : 88}" y="92" width="13" height="26" rx="5" fill="${U.shoulders}"/>
+    <rect x="40" y="166" width="17" height="5" fill="${U.shoulders}"/><rect x="63" y="166" width="17" height="5" fill="${U.shoulders}"/>
     <rect x="${k === 'f' ? 22 : 19}" y="100" width="13" height="5" fill="${U.reflect}"/><rect x="${k === 'f' ? 85 : 88}" y="100" width="13" height="5" fill="${U.reflect}"/>
     <circle cx="${k === 'f' ? 28.5 : 25.5}" cy="122" r="6" fill="${A.skin}"/><circle cx="${k === 'f' ? 91.5 : 94.5}" cy="122" r="6" fill="${A.skin}"/>
-    <text x="60" y="88" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="13" fill="#123d22">SEM</text>
+    
     <rect x="53" y="50" width="14" height="14" fill="${A.skin}"/>
     <circle cx="60" cy="36" r="18" fill="${A.skin}"/>
     ${k === 'f' ? `<path d="M41 36 q0 -24 19 -24 q19 0 19 24 q-4 -12 -19 -13 q-15 1 -19 13z" fill="${A.hair}"/><path d="M76 30 q14 10 6 34 q-4 -14 -9 -20z" fill="${A.hair}"/>` : `<path d="M42 34 q0 -20 18 -20 q18 0 18 20 q-4 -9 -18 -9 q-14 0 -18 9z" fill="${A.hair}"/>`}
@@ -188,26 +237,43 @@ function briefing(onClose) {
 function briefScreen() {
   const last = s.attempts[s.attempts.length - 1];
   const gl = hasWebGL();
-  app.innerHTML = `<section class="brief">
-    <header class="bh"><p class="kicker">${esc(RA)} · ${esc(MODULE)}</p><h1>Briefing · ${s.game ? `partida ${s.game.n} en curs` : `partida ${s.attempts.length + 1}`}</h1></header>
-    <section class="avpick" aria-labelledby="avT">
-      <h2 id="avT">${ic('user')} Tria el teu avatar</h2>
-      <p class="muted">Seràs aquest TES durant tota la partida, amb l'uniforme d'alta visibilitat del SEM.</p>
-      <div class="avopts" role="radiogroup">${Object.entries(AVATARS).map(([k, a]) => `<button class="avopt" role="radio" data-av="${k}" aria-checked="${s.avatar === k}">${avatarSVG(k)}<b>${a.n}</b><small>${UNIT} · SEM</small></button>`).join('')}</div>
-    </section>
-    ${briefHTML()}
+  const n = s.game ? s.game.n : s.attempts.length + 1;
+  app.innerHTML = `<section class="brief game">
+    <header class="bh"><p class="ts-kicker">Briefing · torn ${n}${s.game ? ' · en curs' : ''}</p><h1 id="csT">Tria el teu TES</h1>
+      <p class="lead">Seràs aquest tècnic o tècnica durant tot el torn, amb l'uniforme d'alta visibilitat del SEM.</p></header>
+    <div class="cs">
+      <div class="avopts" role="radiogroup" aria-labelledby="csT" aria-describedby="avHint">${Object.entries(AVATARS).map(([k, a], i) => `<button class="avopt" role="radio" data-av="${k}" aria-checked="${s.avatar === k}" tabindex="${(s.avatar ? s.avatar === k : i === 0) ? 0 : -1}">
+        <span class="avstage">${gl ? `<canvas class="avprev" aria-hidden="true"></canvas>` : ''}${avatarSVG(k)}</span>
+        <b>${a.n}</b><small>${UNIT} · Suport Vital Bàsic</small><i class="avpick-tag" aria-hidden="true">${ic('check')} Seleccionat</i></button>`).join('')}</div>
+      <div class="mission">
+        <article class="mcard"><p class="mk">Situació</p><p>Dimarts, 06:42: terratrèmol M6,1. Ara són les 12:42 (<b>H+6</b>, fase secundària). SISMICAT activat. Sant Pau i el Clínic, saturats.</p></article>
+        <article class="mcard"><p class="mk">Missió</p><p>Respon el <b>CECOS</b>, baixa a peu a cada avís, fes el primer contacte i porta les víctimes al <b>PMA de les Glòries</b> per fer-hi el triatge START.</p></article>
+        <article class="mcard"><p class="mk">Atenció</p><p>El <b>CECAT</b> avisa de rèpliques i carrers tallats. No entris a la zona vermella. Els vermells tenen poc temps.</p></article>
+        <ul class="legend" aria-label="Controls">
+          <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> conduir / caminar</li><li><kbd>F</kbd> baixar / pujar</li><li><kbd>E</kbd> atendre</li><li><kbd>R</kbd> respondre</li><li><kbd>H</kbd> sirena</li>
+        </ul>
+      </div>
+    </div>
     <div class="row end bstart">
-      ${last ? `<button class="btn ghost" id="bRes">${ic('chart-bar')} Darrer balanç (${String(last.grade).replace('.', ',')})</button>` : ''}
+      <button class="linkbtn" id="bHow">${ic('info-circle')} Instruccions completes i puntuació</button>
+      <p class="avhint" id="avHint" role="status"></p>
+      ${last ? `<button class="btn ghost" id="bRes">${ic('chart-bar')} Darrer informe (${String(last.grade).replace('.', ',')})</button>` : ''}
       ${gl ? '' : `<p class="warnline">${ic('alert-triangle')} Aquest dispositiu no permet 3D: pots fer el mode de només triatge.</p>`}
-      <label class="q">Qualitat gràfica <select id="qual"><option value="low">Baixa</option><option value="mid" selected>Mitjana</option><option value="high">Alta</option></select></label>
-      <button class="btn big case" id="bGo">${ic('ambulance')} ${s.game ? 'Continua la partida' : (gl ? 'Surt amb l\'ambulància' : 'Comença el triatge')}</button>
+      <button class="btn big case cta" id="bGo">${ic('ambulance')} ${s.game ? 'Continua el torn' : (gl ? 'Comença el torn' : 'Comença el triatge')}</button>
     </div></section>`;
-  $$('.avopt').forEach(b => b.onclick = () => { s.avatar = b.dataset.av; $$('.avopt').forEach(x => x.setAttribute('aria-checked', String(x === b))); $('#bGo').disabled = false; save(); });
-  $('#bGo').disabled = !s.avatar && !s.game;
-  $('#qual').value = s.quality || 'mid';
-  $('#qual').onchange = e => { s.quality = e.target.value; save(); };
+  // Vista prèvia 3D: només es mou la targeta seleccionada, enfocada o amb el ratolí a sobre.
+  if (gl) $$('.avopt').forEach(b => previews.push(modelPreview($('.avprev', b), b.dataset.av === 'm' ? 'tes_m' : 'tes_f', { active: () => b.getAttribute('aria-checked') === 'true' || b.matches(':hover, :focus-visible') })));
+  $('#bHow').onclick = () => briefing();
+  const opts = $$('.avopt');
+  const pick = b => { s.avatar = b.dataset.av; opts.forEach(x => { x.setAttribute('aria-checked', String(x === b)); x.tabIndex = x === b ? 0 : -1; }); $('#avHint').textContent = ''; save(); };
+  opts.forEach((b, i) => {
+    b.onclick = () => pick(b);
+    // Patró de grup de ràdio: les fletxes mouen el focus i seleccionen.
+    b.onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const nb = opts[(i + d + opts.length) % opts.length]; pick(nb); nb.focus(); };
+  });
   $('#bRes') && ($('#bRes').onclick = () => go('result'));
   $('#bGo').onclick = () => {
+    if (!s.avatar && !s.game) { $('#avHint').textContent = 'Tria primer el teu TES: TES noia o TES noi.'; opts[0].focus(); return; }
     sfx.unlock();
     if (!s.game) s.game = newGame();
     s.seen = true;
@@ -227,7 +293,7 @@ async function startGame() {
   }
   app.innerHTML = '';
   play = startPlay(app, s.game, {
-    save, quality: s.quality || 'mid', assets: ASSETS, models: MODELS,
+    save, quality: s.quality || prefs.quality || 'mid', assets: ASSETS, models: MODELS,
     onHelp: (resume) => briefing(resume),
     onEnd: () => { play = null; finishGame(); }
   });
@@ -246,6 +312,7 @@ function triageOnly() {
 }
 
 /* ---------------- Balanç ---------------- */
+const rankOf = g => g >= 9 ? 'S' : g >= 7.5 ? 'A' : g >= 6 ? 'B' : g >= 5 ? 'C' : 'D';
 const dec = n => String(n).replace('.', ',');
 const pctCls = p => p >= 70 ? 'ok' : p >= 40 ? 'mid' : 'ko';
 const chip = k => k ? `<span class="tchip ${k}"><i>${COLORS[k].shape}</i>${COLORS[k].n}</span>` : '<span class="tchip none">—</span>';
@@ -254,8 +321,13 @@ function resultScreen() {
   const incName = id => INCIDENTS.find(i => i.id === id)?.where || '';
   app.innerHTML = `<section class="result">
     <header class="rhead">
-      <div class="grade ${r.grade >= 5 ? 'pass' : 'fail'}"><small>Nota</small><b>${dec(r.grade)}</b><span>${r.qual}</span><em>${dec(r.total)} / 100 punts</em></div>
-      <div class="blocks">${r.blocks.map(b => `<div class="blk"><p><b>${b.n}</b><span>${dec(b.pts)} / ${b.max} · ${b.pct} %</span></p><div class="bar ${pctCls(b.pct)}"><i style="width:${b.pct}%"></i></div></div>`).join('')}</div>
+      <div class="grade ${r.grade >= 5 ? 'pass' : 'fail'}"><small>Informe del torn ${a.n}</small><p class="rank"><span class="sr-only">Qualificació </span>${rankOf(r.grade)}</p><span class="nota" aria-hidden="true">Nota</span><b><span class="sr-only">Nota </span>${dec(r.grade)}</b><span>${r.qual}</span><em>${dec(r.total)} / 100 punts</em></div>
+      <div class="rmain"><div class="row ractions top">
+        <button class="btn case" id="bPdf">${ic('file-download')} Informe PDF</button>
+        <button class="btn ghost" id="bAgain">${ic('refresh')} Nova partida</button>
+        <a class="btn ghost" href="${CANVA}" target="_blank" rel="noopener">${ic('presentation')} Repassa la UD3 (START)</a>
+      </div>
+      <div class="blocks">${r.blocks.map(b => `<div class="blk"><p><b>${b.n}</b><span>${dec(b.pts)} / ${b.max} · ${b.pct} %</span></p><div class="bar ${pctCls(b.pct)}"><i style="width:${b.pct}%"></i></div></div>`).join('')}</div></div>
     </header>
     <div class="rstats">
       ${[['Víctimes ateses', `${r.stats.attended} / ${r.stats.victims}`], ['Triades a l\'hospital', `${r.stats.triaged} / ${r.stats.hospNeeded}`], ['Encerts de color', String(r.stats.correct)], ['Infratriatges', String(r.stats.under)], ['Sobretriatges', String(r.stats.over)], ['Vermells a temps', `${r.stats.saved} / ${r.stats.reds}`], ['Retriatges fets', r.stats.retriage], ['Temps mitjà de triatge', `${r.stats.tAvg} s`], ['Durada de la partida', `${Math.floor(a.secs / 60)} min ${String(a.secs % 60).padStart(2, '0')} s`]].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}
@@ -283,12 +355,11 @@ function resultScreen() {
       </section>
     </div>
     <div class="row end ractions">
-      <a class="btn ghost" href="${CANVA}" target="_blank" rel="noopener">${ic('presentation')} Repassa la UD3 (START)</a>
-      <button class="btn ghost" id="bAgain">${ic('refresh')} Nova partida</button>
-      <button class="btn case" id="bPdf">${ic('file-download')} Informe PDF</button>
+      <button class="btn ghost" data-top>${ic('chevron-right')} Torna a dalt</button>
     </div>
   </section>`;
   $('#bAgain').onclick = () => { s.game = null; go('brief'); };
+  $('[data-top]').onclick = () => { scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); $('#bPdf').focus({ preventScroll: true }); };
   $('#bPdf').onclick = async () => {
     const b = $('#bPdf'); b.disabled = true;
     try { await buildReport(s, a, r); toast(`${ic('check')} Informe descarregat. Lliura'l a Classroom.`); }
@@ -298,5 +369,8 @@ function resultScreen() {
 }
 
 /* ---------------- Inici ---------------- */
-render(); // Sempre comença a l'entrada (contrasenya de classe); la partida es recupera en entrar amb el mateix correu.
 addEventListener('beforeunload', save);
+// Intro una vegada per sessió (no a les proves); després, la pantalla de títol.
+render(); // Sempre comença a l'entrada (contrasenya de classe); la partida es recupera en entrar amb el mateix correu.
+let seenIntro = false; try { seenIntro = !!sessionStorage.getItem('rbcn-intro'); sessionStorage.setItem('rbcn-intro', '1'); } catch { /* sense emmagatzematge */ }
+if (!FAST && !seenIntro) playIntro().then(() => $('.ts-menu .mi')?.focus());

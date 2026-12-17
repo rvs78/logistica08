@@ -32,6 +32,9 @@ python tests/e2e.py http://localhost:8765/ e2e-out  # cal: pip install playwrigh
 ```
 Especificació (spec-driven): `PRODUCT.md`, `DESIGN.md` i `specs/003-replica-bcn/`. Escenari, víctimes i ciutat: `data/scenario.js`. Algoritme de referència: `js/triage/start.js`. Publicació: GitHub Pages des de `main` (carpeta arrel), sense compilació.
 
+## Presentació de videojoc (17-12-2026)
+Intro animada (sismograma → Eixample → títol; es pot saltar i respecta «reduir moviment»), pantalla de títol amb menú i «Fitxa del TES», selecció de TES amb els models 3D, HUD i «Informe del torn» amb qualificació S–D. Direcció d'art a `DESIGN-BRIEF.md`; capa visual a `css/game.css`; intro a `js/intro.js`. Uniforme i ambulància segons les fotos de referència del professor.
+
 ## Art, 3D i so (F3, en curs)
 - **3D real** amb three.js: personatges humans fets amb Blender + MPFB (MakeHuman, CC0) amb animacions, ambulància del SEM modelada a Blender, textures PBR de Poly Haven i il·luminació HDR.
 - **Veus** en català i castellà (Piper TTS, local i gratuït) amb filtre de ràdio per al CECOS, el CECAT i el PMA; ambient de ciutat (sirenes, alarmes, helicòpter) i música per capes generats al navegador.

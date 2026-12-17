@@ -16,7 +16,7 @@ export function notifier(host) {
     const calls = queue.filter(q => q.call && !q.answered);
     calls.forEach((q, k) => q.el && q.el.classList.toggle('queued', k > 0));
     chip.hidden = calls.length < 2; chip.innerHTML = `${calls.length - 1} ${calls.length > 2 ? "trucades" : "trucada"} més en espera`;
-    const infos = queue.filter(q => !q.call || q.answered); infos.slice(0, -2).forEach(q => dismiss(q)); // màxim 2 notificacions informatives
+    const infos = queue.filter(q => !q.call || q.answered); infos.slice(0, -1).forEach(q => dismiss(q)); // com a màxim una trucada i un avís a la vista
   }
   const ringing = () => queue.some(q => q.call && !q.answered);
   function ringLoop() { clearInterval(ringT); if (!ringing()) return; sfx.ring(); ringT = setInterval(() => ringing() ? sfx.ring() : clearInterval(ringT), 2200); }
@@ -29,7 +29,7 @@ export function notifier(host) {
       ${item.call ? `<div class="na"><button class="btn sm case">${ic('phone')} Respon <kbd>R</kbd></button></div>` : ''}`;
     item.el = el; if (item.call) wrap.prepend(el); else wrap.insertBefore(el, chip);
     if (item.call) el.querySelector('button').onclick = () => answer(item);
-    else setTimeout(() => dismiss(item), item.ttl || 7000);
+    else setTimeout(() => dismiss(item), item.ttl || 5000);
     return el;
   }
   function answer(item) {
@@ -39,7 +39,7 @@ export function notifier(host) {
     item.el.querySelector('.nt').textContent = item.text;
     item.el.querySelector('.na')?.remove();
     item.onAnswer && item.onAnswer();
-    setTimeout(() => dismiss(item), 6000);
+    setTimeout(() => dismiss(item), 4500);
     layout();
   }
   function dismiss(item) { item.el?.classList.add('out'); setTimeout(() => item.el?.remove(), 400); const i = queue.indexOf(item); if (i >= 0) queue.splice(i, 1); }

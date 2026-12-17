@@ -32,7 +32,7 @@ export function minimap(canvas) {
     b.restore();
     // Noms de carrer
     b.fillStyle = 'rgba(255,255,255,.55)'; b.font = `${Math.max(8, 9 * sc * 3.2)}px DM Sans, sans-serif`; b.textAlign = 'center';
-    VSTREETS.forEach((n, i) => { b.save(); b.translate(X(i * P), Z(-8)); b.fillText(n, 0, 0); b.restore(); });
+    VSTREETS.forEach((n, i) => { if (i % 2 === 0) return; b.save(); b.translate(X(i * P), Z(-8)); b.fillText(n, 0, 0); b.restore(); }); // una de cada dues, perquè no se solapin
     b.textAlign = 'left';
     HSTREETS.forEach((n, j) => { if (j % 1 === 0) b.fillText(n, X(-10) + 2, Z(j * P) - 2); });
     // Hospital
