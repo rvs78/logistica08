@@ -1,0 +1,30 @@
+// Proves de la puntuació (spec 003, criteri 2). node tests/eval.test.mjs
+import assert from 'node:assert/strict';
+import { evaluate } from '../js/eval.js';
+import { buildVictims, startRef, contactRef } from '../js/triage/start.js';
+import { COLORS } from '../data/scenario.js';
+const need = c => ({ green: ['walk'], black: ['walk', 'breath', 'airway'] }[c]);
+function play(mutate = () => {}) {
+  const V = buildVictims(1234).map(v => ({ ...v, vit0: v.vit }));
+  for (const v of V) {
+    const d = contactRef(v.vit); v.contact = { decision: d, steps: ['walk', 'breath'] };
+    if (d !== 'carrega') continue;
+    const ref = startRef(v.vit);
+    const steps = need(ref.color) || ref.need.map(s => s === 'perf' ? 'pulse' : s);
+    v.triage = { color: ref.color, zone: COLORS[ref.color].zone, tag: 'canell', steps, rrEst: v.vit.rr, secs: 25, vitAt: v.vit };
+    v.deliveredAt = 200;
+    mutate(v, ref);
+  }
+  return { victims: V, safety: { redZone: 0, crashes: 0 } };
+}
+const perfect = evaluate(play());
+assert.ok(perfect.grade >= 9, `partida perfecta ${perfect.grade}`);
+const empty = evaluate({ victims: buildVictims(1234).map(v => ({ ...v, vit0: v.vit })), safety: {} });
+assert.equal(empty.grade, 1, `partida buida ${empty.grade}`);
+// Un sol infratriatge resta més que un sol sobretriatge.
+let done = false; const under = evaluate(play((v, ref) => { if (!done && ref.color === 'yellow') { v.triage.color = 'green'; v.triage.zone = 'lleus'; done = true; } }));
+done = false; const over = evaluate(play((v, ref) => { if (!done && ref.color === 'yellow') { v.triage.color = 'red'; v.triage.zone = 'reanim'; done = true; } }));
+assert.ok(under.total < over.total, `infra ${under.total} < sobre ${over.total}`);
+// Zona vermella penalitza.
+const rz = play(); rz.safety.redZone = 1; assert.ok(evaluate(rz).total < perfect.total);
+console.log(`eval.test: perfecta ${perfect.grade} (${perfect.total} p), buida ${empty.grade}, infra ${under.total} < sobre ${over.total}: OK`);
