@@ -28,3 +28,10 @@ assert.ok(under.total < over.total, `infra ${under.total} < sobre ${over.total}`
 // Zona vermella penalitza.
 const rz = play(); rz.safety.redZone = 1; assert.ok(evaluate(rz).total < perfect.total);
 console.log(`eval.test: perfecta ${perfect.grade} (${perfect.total} p), buida ${empty.grade}, infra ${under.total} < sobre ${over.total}: OK`);
+// Retriatge (F2): un groc que empitjora i no es retria resta punts; retriat correctament, no.
+import { worsen } from '../js/triage/start.js';
+const withRe = (done) => { const g = play(); const v = g.victims.find(x => x.worsens && x.triage); v.needsRetriage = true; v.vit = worsen(v);
+  if (done) v.retriage = { color: 'red', zone: 'reanim', tag: 'canell', steps: ['walk', 'breath', 'pulse', 'obey'], rrEst: v.vit.rr, secs: 20, vitAt: v.vit }; return evaluate(g); };
+assert.ok(withRe(false).total < withRe(true).total, 'retriatge');
+assert.equal(withRe(true).total, perfect.total, 'retriatge correcte = partida perfecta');
+console.log('eval.test: retriatge OK');

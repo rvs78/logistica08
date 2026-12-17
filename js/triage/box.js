@@ -3,6 +3,7 @@ import { COLORS, COLOR_KEYS, ZONES, TAGS } from '../../data/scenario.js';
 import { STEP_NAMES } from './start.js';
 import { $, $$, esc, ic, toast } from '../ui.js';
 import * as sfx from '../audio/sfx.js';
+import { FIXED, victimVoice } from '../../data/voices.js';
 
 const SKIN = ['#e9c29f', '#d7a47c', '#b57d55', '#8a5a3b', '#f1d1b5'];
 const CLOTH = ['#41608f', '#7a4a8c', '#3f6e4b', '#8b3a3a', '#5a5a5a', '#9a7b3c'];
@@ -18,6 +19,7 @@ function patientSVG(v) {
       <circle class="hand hl" cx="121" cy="345" r="17" fill="${skin}"/><circle class="hand hr" cx="279" cy="345" r="17" fill="${skin}"/></g>
     <g class="chest"><rect x="136" y="160" width="128" height="200" rx="38" fill="${cloth}"/><rect x="136" y="160" width="128" height="200" rx="38" fill="url(#sh)"/></g>
     <rect x="183" y="134" width="34" height="32" rx="10" fill="${skin}"/>
+    ${v.sex === 'f' ? '<path d="M150 100 q-4 -70 50 -70 q54 0 50 70 q2 40 -14 56 l-8 -40 h-56 l-8 40 q-16 -16 -14 -56z" fill="#3b2a20" opacity=".9"/>' : ''}
     <ellipse cx="200" cy="104" rx="44" ry="52" fill="${skin}"/><path d="M158 92 q42 -64 84 0 q-6 -30 -42 -36 q-36 6 -42 36z" fill="#3b2a20" opacity=".85"/>
     <g class="eyes"><path d="M180 108 q8 5 14 0" stroke="#3b2a20" stroke-width="3" fill="none"/><path d="M206 108 q8 5 14 0" stroke="#3b2a20" stroke-width="3" fill="none"/></g>
     ${/cama|cuixa/i.test(v.injury) ? '<rect x="146" y="400" width="48" height="40" rx="8" fill="#f5f5f0" stroke="#c9c9c0"/>' : ''}
@@ -28,7 +30,7 @@ function patientSVG(v) {
 }
 
 /** Obre el box per a una llista de víctimes (una darrere l'altra). */
-export function openBox(root, list, { g, fast, clock, onDone, onClose }) {
+export function openBox(root, list, { g, fast, clock, onDone, onClose, retriage = false, avatar = 'f' }) {
   const K = fast ? .1 : 1;
   let idx = 0;
   const box = document.createElement('div');
@@ -40,12 +42,12 @@ export function openBox(root, list, { g, fast, clock, onDone, onClose }) {
     if (idx >= list.length) { box.remove(); document.body.classList.remove('has-box'); onClose(); return; }
     const v = list[idx];
     const st = { steps: [], rrEst: null, color: null, zone: null, tag: null, t0: performance.now(), running: false, breathing: v.vit.breathes };
-    // El pas «camina» ja fet al primer contacte compta (triatge continu).
-    if (v.contact?.steps?.includes('walk')) st.steps.push('walk');
+    // El pas «camina» ja fet al primer contacte (o al triatge anterior) compta: triatge continu.
+    if (retriage || v.contact?.steps?.includes('walk')) st.steps.push('walk');
     const vit = v.vit;
     box.innerHTML = `
       <header class="bhead">
-        <div><small>Hospital de campanya · Glòries · Box de triatge</small><h2>${esc(v.who)} <span class="muted">· víctima ${idx + 1} de ${list.length}</span></h2></div>
+        <div class="bwho"><span class="tesb ${avatar}" title="${avatar === 'm' ? 'TES noi' : 'TES noia'} · uniforme del SEM">${ic(avatar === 'm' ? 'man' : 'woman')}</span><div><small>Hospital de campanya de les Glòries · PMA · ${retriage ? '<b class="rtag">Retriatge</b>' : 'Box de triatge'}</small><h2>${esc(v.who)} <span class="muted">· víctima ${idx + 1} de ${list.length}</span></h2></div></div>
         <div class="bclock"><span id="bOp">${clock()}</span><b id="bT">00:00</b><small>objectiu &lt; 60 s</small></div>
       </header>
       <div class="bgrid">
@@ -62,12 +64,12 @@ export function openBox(root, list, { g, fast, clock, onDone, onClose }) {
         <figure class="patient">
           <div class="ptwrap ${st.breathing ? 'breathing' : ''}" style="--dur:${vit.rr ? (60 / vit.rr).toFixed(2) : 4}s">${patientSVG(v)}</div>
           <div class="overlay" id="ov" hidden></div>
-          <figcaption><b>${esc(v.injury)}</b><span>${esc(v.desc)}</span></figcaption>
+          <figcaption><b>${esc(v.injury)}</b><span>${retriage ? `Triada abans com a ${COLORS[v.triage?.color]?.n.toUpperCase() || '—'}. El PMA avisa que ha canviat: torna-la a valorar.` : esc(v.desc)}</span></figcaption>
         </figure>
         <aside class="fitxa" aria-label="Fitxa de constants">
           <p class="kicker">Fitxa</p>
           <dl id="fx">
-            <dt>Camina</dt><dd data-f="walk">${st.steps.includes('walk') ? `${vit.walks ? '<b class="ok">Sí</b>' : '<b class="no">No</b>'} <small>(primer contacte)</small>` : '—'}</dd>
+            <dt>Camina</dt><dd data-f="walk">${st.steps.includes('walk') ? `${vit.walks ? '<b class="ok">Sí</b>' : '<b class="no">No</b>'} <small>(${retriage ? 'triatge anterior' : 'primer contacte'})</small>` : '—'}</dd>
             <dt>Respira</dt><dd data-f="breath">—</dd>
             <dt>FR</dt><dd data-f="rr">—</dd>
             <dt>Via aèria</dt><dd data-f="airway">—</dd>
@@ -91,12 +93,13 @@ export function openBox(root, list, { g, fast, clock, onDone, onClose }) {
     const timer = setInterval(() => { const s = (performance.now() - st.t0) / 1000; $('#bT', box).textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`; $('#bT', box).classList.toggle('late', s > 60); $('#bOp', box).textContent = clock(); }, 250);
     const ov = $('#ov', box);
     const lockActs = b => { st.running = b; $$('.act', box).forEach(x => x.disabled = b); };
-    const say = (txt) => sfx.say(txt, { who: 'v', female: v.sex === 'f' });
+    const say = (txt) => sfx.speak(txt, victimVoice(v));
+    const tesSay = (txt) => sfx.speak(txt, avatar === 'm' ? 'tes_m' : 'tes_f');
     const wait = ms => new Promise(r => setTimeout(r, ms * K));
     const actions = {
       async walk() {
         ov.hidden = false; ov.innerHTML = `<p class="big">${ic('walk')} «Si pots, posa't dret i camina.»</p>`;
-        say('Si pots, posa\'t dret i camina.'); await wait(1600);
+        await tesSay(FIXED.walkAsk); await wait(600);
         fx('walk').innerHTML = vit.walks ? '<b class="ok">Sí</b>' : '<b class="no">No</b>';
         ov.innerHTML = `<p class="big">${vit.walks ? 'S\'aixeca i camina.' : 'No pot posar-se dret.'}</p>${v.sayWalk ? `<p>«${esc(v.sayWalk)}»</p>` : ''}`;
         if (v.sayWalk) say(v.sayWalk); await wait(1400);
@@ -151,7 +154,7 @@ export function openBox(root, list, { g, fast, clock, onDone, onClose }) {
         await wait(1000);
       },
       async obey() {
-        ov.hidden = false; ov.innerHTML = `<p class="big">${ic('hand-click')} «Em sents? Prem-me la mà.»</p>`; say('Em sents? Prem-me la mà.'); await wait(1800);
+        ov.hidden = false; ov.innerHTML = `<p class="big">${ic('hand-click')} «Em sents? Prem-me la mà.»</p>`; await tesSay(FIXED.obeyAsk); await wait(700);
         const line = v.sayObey || (vit.obeys ? '(et prem la mà)' : '(no respon)');
         ov.innerHTML = `<p class="big">${vit.obeys ? 'Et prem la mà.' : 'No fa cas a l\'ordre.'}</p><p>«${esc(line)}»</p>`; say(line);
         fx('obey').innerHTML = vit.obeys ? '<b class="ok">Obeeix</b>' : '<b class="no">No obeeix</b>';
@@ -178,7 +181,7 @@ export function openBox(root, list, { g, fast, clock, onDone, onClose }) {
       if (st.running) return;
       clearInterval(timer);
       const secs = Math.round((performance.now() - st.t0) / 1000);
-      v.triage = { color: st.color, zone: st.zone, tag: st.tag, steps: st.steps.slice(), rrEst: st.rrEst, secs, vitAt: { ...v.vit }, at: Math.round(g.t) };
+      v[retriage ? 'retriage' : 'triage'] = { color: st.color, zone: st.zone, tag: st.tag, steps: st.steps.slice(), rrEst: st.rrEst, secs, vitAt: { ...v.vit }, at: Math.round(g.t) };
       sfx.ok(); toast(`${ic('check')} ${esc(v.who)}: ${COLORS[st.color].n.toUpperCase()} → ${esc(ZONES[st.zone])}`);
       onDone(v); idx++; next();
     };

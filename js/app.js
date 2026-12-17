@@ -1,11 +1,13 @@
 // «Rèplica BCN» · encaminament, estat, entrada, briefing, partida i debriefing (spec 003).
 import { PASS_SHA256, EMAIL_RE, STORE, VERSION, APP_NAME, ACTIVITY, MODULE, COURSE, GROUP, RA, SCHOOL, AUTHOR, EMAIL, CANVA } from './config.js';
-import { START_POS, COLORS, COLOR_KEYS, ZONES, INCIDENTS } from '../data/scenario.js';
+import { START_POS, COLORS, COLOR_KEYS, ZONES, INCIDENTS, UNIFORM, AVATARS, UNIT } from '../data/scenario.js';
 import { hash, buildVictims, contactRef, CONTACT_NAMES } from './triage/start.js';
 import { evaluate } from './eval.js';
 import { startPlay, clockOf, FAST } from './play.js';
 import { openBox } from './triage/box.js';
 import { hasWebGL } from './world/game.js';
+import { preloadAssets } from './world/materials.js';
+import { loadModels } from './world/models.js';
 import { buildReport } from './report.js';
 import { $, $$, esc, ic, dialog, toast } from './ui.js';
 import * as sfx from './audio/sfx.js';
@@ -18,7 +20,7 @@ function newGame() {
   const n = s.attempts.length;
   const seed = hash(s.email + '#' + n);
   return {
-    seed, n: n + 1, t: 0, car: { ...START_POS }, announced: [], log: [], safety: { redZone: 0, crashes: 0 }, siren: false, target: null,
+    seed, n: n + 1, t: 0, car: { ...START_POS }, avatar: s.avatar || 'f', mode: 'car', announced: [], log: [], safety: { redZone: 0, crashes: 0 }, siren: false, target: null,
     victims: buildVictims(seed).map(v => ({ ...v, vit0: { ...v.vit }, status: 'scene' })), started: Date.now()
   };
 }
@@ -125,6 +127,28 @@ function login() {
   };
 }
 
+/* ---------------- Avatar ---------------- */
+function avatarSVG(k) {
+  const A = AVATARS[k], U = UNIFORM;
+  return `<svg viewBox="0 0 120 200" class="avsvg" aria-hidden="true">
+    <ellipse cx="60" cy="192" rx="34" ry="6" fill="rgb(0 0 0 / .15)"/>
+    <rect x="40" y="118" width="17" height="66" rx="5" fill="${U.trousers}"/><rect x="63" y="118" width="17" height="66" rx="5" fill="${U.trousers}"/>
+    <rect x="40" y="160" width="17" height="5" fill="${U.reflect}"/><rect x="63" y="160" width="17" height="5" fill="${U.reflect}"/>
+    <rect x="38" y="180" width="21" height="10" rx="3" fill="${U.boots}"/><rect x="61" y="180" width="21" height="10" rx="3" fill="${U.boots}"/>
+    <rect x="${k === 'f' ? 35 : 32}" y="62" width="${k === 'f' ? 50 : 56}" height="62" rx="10" fill="${U.jacket}"/>
+    <rect x="${k === 'f' ? 35 : 32}" y="62" width="${k === 'f' ? 50 : 56}" height="12" rx="6" fill="${U.shoulders}"/>
+    <rect x="${k === 'f' ? 35 : 32}" y="98" width="${k === 'f' ? 50 : 56}" height="5" fill="${U.reflect}"/><rect x="${k === 'f' ? 35 : 32}" y="108" width="${k === 'f' ? 50 : 56}" height="5" fill="${U.reflect}"/>
+    <rect x="${k === 'f' ? 22 : 19}" y="66" width="13" height="52" rx="6" fill="${U.jacket}"/><rect x="${k === 'f' ? 85 : 88}" y="66" width="13" height="52" rx="6" fill="${U.jacket}"/>
+    <rect x="${k === 'f' ? 22 : 19}" y="100" width="13" height="5" fill="${U.reflect}"/><rect x="${k === 'f' ? 85 : 88}" y="100" width="13" height="5" fill="${U.reflect}"/>
+    <circle cx="${k === 'f' ? 28.5 : 25.5}" cy="122" r="6" fill="${A.skin}"/><circle cx="${k === 'f' ? 91.5 : 94.5}" cy="122" r="6" fill="${A.skin}"/>
+    <text x="60" y="88" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="13" fill="#123d22">SEM</text>
+    <rect x="53" y="50" width="14" height="14" fill="${A.skin}"/>
+    <circle cx="60" cy="36" r="18" fill="${A.skin}"/>
+    ${k === 'f' ? `<path d="M41 36 q0 -24 19 -24 q19 0 19 24 q-4 -12 -19 -13 q-15 1 -19 13z" fill="${A.hair}"/><path d="M76 30 q14 10 6 34 q-4 -14 -9 -20z" fill="${A.hair}"/>` : `<path d="M42 34 q0 -20 18 -20 q18 0 18 20 q-4 -9 -18 -9 q-14 0 -18 9z" fill="${A.hair}"/>`}
+    <circle cx="53" cy="37" r="2" fill="#2b2b2b"/><circle cx="67" cy="37" r="2" fill="#2b2b2b"/><path d="M54 45 q6 4 12 0" stroke="#7a4a3a" stroke-width="2" fill="none"/>
+  </svg>`;
+}
+
 /* ---------------- Briefing ---------------- */
 const BLOCKS = [['Precisió del triatge', 'color correcte; l\'infratriatge resta el doble que el sobretriatge', 45], ['Camí de l\'algoritme', 'passos necessaris, en ordre i sense passos de més', 15], ['Gestió de recursos', 'primer contacte, zona, polsera i vermells a temps', 15], ['Seguretat i escena', 'zona vermella i xocs', 10], ['Temps de triatge', 'menys de 60 s per víctima (ideal 30 s)', 15]];
 function briefHTML() {
@@ -132,22 +156,23 @@ function briefHTML() {
     <section class="case">
       <h3>${ic('alert-triangle')} El cas</h3>
       <p>Dimarts, 06:42. Un terratrèmol de magnitud 6,1 amb epicentre davant del litoral sacseja Barcelona. El CECAT ha activat el pla d'emergències sísmiques (SISMICAT). Ara són les 12:42: <b>H+6, fase secundària (6–24 h)</b>. La prioritat sanitària és el transport i l'hospital de campanya, que el SEM ha muntat a les <b>Glòries</b>. Sant Pau i el Clínic estan saturats.</p>
-      <p>Ets el TES d'una <b>ambulància SVB</b>. La ràdio anuncia els avisos; <b>tu tries l'ordre</b>. Les víctimes vermelles tenen poc temps.</p>
+      <p>Ets TES de la unitat <b>${UNIT}</b> del SEM. El <b>CECOS</b> (Centre Coordinador del SEM) et truca per assignar-te els avisos; el <b>CECAT</b> (Protecció Civil) avisa de rèpliques, carrers tallats i zones de risc. <b>Tu tries l'ordre</b>. Les víctimes vermelles tenen poc temps.</p>
       <p class="muted">Escenari fictici. Carrers reals de l'Eixample en una trama simplificada.</p>
     </section>
     <section>
       <h3>${ic('checklist')} Com es juga</h3>
       <ol class="steps">
-        <li><b>Condueix</b> fins a l'avís (segueix la ruta blava del minimapa). No entris a la <b>zona vermella</b>: només hi treballen els Bombers.</li>
-        <li><b>Primer contacte</b>: per a cada víctima, demana-li que camini i mira si respira (obre la via aèria si no respira). Decideix: punt de trobada, llitera i ambulància, o cobrir i comunicar. Capacitat: 2.</li>
-        <li><b>Hospital de campanya</b>: atura't a l'anell verd i descarrega.</li>
-        <li><b>Box de triatge (START)</b>: fes les accions; les constants només apareixen quan les mesures. Compta tu les respiracions. Tria el color, la zona i on poses la polsera.</li>
+        <li><b>Respon les trucades del CECOS</b> (<kbd>R</kbd>): l'avís no apareix al mapa fins que el respons.</li>
+        <li><b>Condueix</b> fins a l'avís (ruta blava del minimapa). Si una rèplica talla un carrer, el GPS recalcula. No entris a la <b>zona vermella</b>: només hi treballen els Bombers.</li>
+        <li><b>Baixa de l'ambulància</b> (<kbd>F</kbd>) i acosta't a peu a les víctimes. <b>Primer contacte</b>: demana-li que camini i mira si respira (obre la via aèria si no respira). Decideix: punt de trobada, llitera i ambulància (ha de ser a menys de 30 m; capacitat 2) o cobrir i comunicar.</li>
+        <li><b>Hospital de campanya de les Glòries</b>: atura't a l'anell verd i descarrega al <b>PMA</b> (Punt Mèdic Avançat).</li>
+        <li><b>Box de triatge (START)</b>: les constants només apareixen quan les mesures. Compta tu les respiracions. Tria el color, la zona del PMA i on poses la polsera. Si un groc empitjora, el PMA et demana <b>retriatge</b>.</li>
         <li><b>Balanç</b>: nota, matriu de triatge, errors explicats i informe PDF per a Classroom.</li>
       </ol>
     </section>
     <section class="keys">
       <h3>${ic('keyboard')} Controls</h3>
-      <ul><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o fletxes: conduir</li><li><kbd>Espai</kbd>: frenar</li><li><kbd>E</kbd>: atendre l'avís / descarregar</li><li><kbd>H</kbd>: sirena · <kbd>M</kbd>: so · <kbd>F</kbd>: pantalla completa</li><li>Pantalla tàctil: botons a les cantonades</li></ul>
+      <ul><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o fletxes: conduir / caminar · <kbd>Maj</kbd>: córrer</li><li><kbd>Espai</kbd>: frenar · <kbd>F</kbd>: baixar / pujar a l'ambulància</li><li><kbd>E</kbd>: atendre l'avís / descarregar / retriatge · <kbd>R</kbd>: respondre la trucada</li><li><kbd>H</kbd>: sirena · <kbd>M</kbd>: so</li><li>Pantalla tàctil: botons a les cantonades</li></ul>
     </section>
     <section>
       <h3>${ic('chart-bar')} Puntuació (nota = 1 + 9 × punts / 100)</h3>
@@ -165,6 +190,11 @@ function briefScreen() {
   const gl = hasWebGL();
   app.innerHTML = `<section class="brief">
     <header class="bh"><p class="kicker">${esc(RA)} · ${esc(MODULE)}</p><h1>Briefing · ${s.game ? `partida ${s.game.n} en curs` : `partida ${s.attempts.length + 1}`}</h1></header>
+    <section class="avpick" aria-labelledby="avT">
+      <h2 id="avT">${ic('user')} Tria el teu avatar</h2>
+      <p class="muted">Seràs aquest TES durant tota la partida, amb l'uniforme d'alta visibilitat del SEM.</p>
+      <div class="avopts" role="radiogroup">${Object.entries(AVATARS).map(([k, a]) => `<button class="avopt" role="radio" data-av="${k}" aria-checked="${s.avatar === k}">${avatarSVG(k)}<b>${a.n}</b><small>${UNIT} · SEM</small></button>`).join('')}</div>
+    </section>
     ${briefHTML()}
     <div class="row end bstart">
       ${last ? `<button class="btn ghost" id="bRes">${ic('chart-bar')} Darrer balanç (${String(last.grade).replace('.', ',')})</button>` : ''}
@@ -172,6 +202,8 @@ function briefScreen() {
       <label class="q">Qualitat gràfica <select id="qual"><option value="low">Baixa</option><option value="mid" selected>Mitjana</option><option value="high">Alta</option></select></label>
       <button class="btn big case" id="bGo">${ic('ambulance')} ${s.game ? 'Continua la partida' : (gl ? 'Surt amb l\'ambulància' : 'Comença el triatge')}</button>
     </div></section>`;
+  $$('.avopt').forEach(b => b.onclick = () => { s.avatar = b.dataset.av; $$('.avopt').forEach(x => x.setAttribute('aria-checked', String(x === b))); $('#bGo').disabled = false; save(); });
+  $('#bGo').disabled = !s.avatar && !s.game;
   $('#qual').value = s.quality || 'mid';
   $('#qual').onchange = e => { s.quality = e.target.value; save(); };
   $('#bRes') && ($('#bRes').onclick = () => go('result'));
@@ -185,10 +217,17 @@ function briefScreen() {
 }
 
 /* ---------------- Partida ---------------- */
-function startGame() {
+let ASSETS = null, MODELS = null;
+async function startGame() {
+  if (!ASSETS) {
+    app.innerHTML = `<section class="loading"><p class="kicker">${esc(RA)}</p><h1>Preparant Barcelona…</h1><div class="bar ok"><i id="ldBar" style="width:0%"></i></div><p class="muted">Textures, models 3D i veus</p></section>`;
+    const [a, m] = await Promise.all([preloadAssets(p => { const b = $('#ldBar'); if (b) b.style.width = `${Math.round(p * 90)}%`; }), loadModels()]);
+    ASSETS = a; MODELS = m;
+    if (s?.view !== 'play') return;
+  }
   app.innerHTML = '';
   play = startPlay(app, s.game, {
-    save, quality: s.quality || 'mid',
+    save, quality: s.quality || 'mid', assets: ASSETS, models: MODELS,
     onHelp: (resume) => briefing(resume),
     onEnd: () => { play = null; finishGame(); }
   });
@@ -219,7 +258,7 @@ function resultScreen() {
       <div class="blocks">${r.blocks.map(b => `<div class="blk"><p><b>${b.n}</b><span>${dec(b.pts)} / ${b.max} · ${b.pct} %</span></p><div class="bar ${pctCls(b.pct)}"><i style="width:${b.pct}%"></i></div></div>`).join('')}</div>
     </header>
     <div class="rstats">
-      ${[['Víctimes ateses', `${r.stats.attended} / ${r.stats.victims}`], ['Triades a l\'hospital', `${r.stats.triaged} / ${r.stats.hospNeeded}`], ['Encerts de color', String(r.stats.correct)], ['Infratriatges', String(r.stats.under)], ['Sobretriatges', String(r.stats.over)], ['Vermells a temps', `${r.stats.saved} / ${r.stats.reds}`], ['Temps mitjà de triatge', `${r.stats.tAvg} s`], ['Durada de la partida', `${Math.floor(a.secs / 60)} min ${String(a.secs % 60).padStart(2, '0')} s`]].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}
+      ${[['Víctimes ateses', `${r.stats.attended} / ${r.stats.victims}`], ['Triades a l\'hospital', `${r.stats.triaged} / ${r.stats.hospNeeded}`], ['Encerts de color', String(r.stats.correct)], ['Infratriatges', String(r.stats.under)], ['Sobretriatges', String(r.stats.over)], ['Vermells a temps', `${r.stats.saved} / ${r.stats.reds}`], ['Retriatges fets', r.stats.retriage], ['Temps mitjà de triatge', `${r.stats.tAvg} s`], ['Durada de la partida', `${Math.floor(a.secs / 60)} min ${String(a.secs % 60).padStart(2, '0')} s`]].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}
     </div>
     <div class="rgrid">
       <section class="card">

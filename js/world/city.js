@@ -1,9 +1,10 @@
 // Geometria procedural de l'Eixample (illes amb xamfrans i pati interior), Sagrada Família, Glòries,
 // zona vermella, avisos i obstacles. Retorna els col·lisionadors per a car.js.
 import * as THREE from 'three';
-import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
+import { mergeGeometries } from '../../vendor/addons/utils/BufferGeometryUtils.js';
 import { BLOCK, STREET, P, CHAMFER, COLS, ROWS, SAGRADA, GLORIES, HOSPITAL, RED_ZONE, INCIDENTS } from '../../data/scenario.js';
 import { rng } from '../triage/start.js';
+import { instance, victimModel } from './models.js';
 
 const H = BLOCK / 2, DEPTH = 19;
 
@@ -15,10 +16,12 @@ function canvasTex(w, h, draw, repeat = true) {
   return t;
 }
 // Una «unitat» de façana: 4 obertures × 1 planta (12 m × 3,2 m).
-function facadeTex(base, r) {
-  return canvasTex(256, 72, (g, w, h) => {
+function facadeTex(base, r, plaster) {
+  return canvasTex(512, 144, (g, w, h) => {
     g.fillStyle = base; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(0,0,0,${r() * .05})`; g.fillRect(r() * w, r() * h, 2, 2); }
+    if (plaster) { g.globalCompositeOperation = 'multiply'; g.globalAlpha = .9; const sx = r() * (plaster.width - 340); g.drawImage(plaster, sx, 0, 340, 96, 0, 0, w, h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+    else for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(0,0,0,${r() * .05})`; g.fillRect(r() * w, r() * h, 2, 2); }
+    g.save(); g.scale(2, 2); w /= 2; h /= 2;
     g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, h - 6, w, 3); // imposta
     for (let k = 0; k < 4; k++) {
       const x = 14 + k * 64, open = r() < .25;
@@ -27,7 +30,9 @@ function facadeTex(base, r) {
       g.fillRect(x + 2, 16, 30, open ? 14 : 42);
       g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x - 4, 58, 42, 4);       // balcó
       g.fillStyle = '#3b3b3b'; for (let b = 0; b < 8; b++) g.fillRect(x - 3 + b * 5.3, 50, 1.4, 8);
+      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x - 2, 11, 38, 2); // llinda
     }
+    g.restore();
   });
 }
 function asphaltTex() {
@@ -61,20 +66,28 @@ function octShape(half, ch) {
 export const blockCenter = (i, j) => ({ x: (i + .5) * P, z: (j + .5) * P });
 
 /* ---------- Ciutat ---------- */
-export function buildCity(scene, { seed = 1, quality = 'mid' } = {}) {
+export function buildCity(scene, { seed = 1, quality = 'mid', mats = null, models = null } = {}) {
+  const mixers = []; // animacions dels personatges
   const r = rng(seed);
   const colliders = { blocks: [], circles: [] };
   const anim = []; // objectes animats (fars, polsos)
 
   // Terra: asfalt.
-  const asph = asphaltTex(); asph.repeat.set(60, 60);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({ map: asph }));
+  let groundMat;
+  if (mats?.asphalt?.map) { groundMat = mats.asphalt; groundMat.color = new THREE.Color('#a4a6ab'); for (const k of ['map', 'normalMap', 'roughnessMap']) groundMat[k]?.repeat.set(380, 380); }
+  else { const asph = asphaltTex(); asph.repeat.set(60, 60); groundMat = new THREE.MeshLambertMaterial({ map: asph }); }
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), groundMat);
   ground.rotation.x = -Math.PI / 2; ground.position.set(COLS * P / 2, 0, ROWS * P / 2); ground.receiveShadow = true; scene.add(ground);
 
   const palettes = ['#c9b79c', '#d6c3a5', '#bfa98a', '#cdb99a', '#b8a284', '#d9c9ae', '#c4ab8c'];
-  const facadeMats = palettes.map(c => new THREE.MeshLambertMaterial({ map: facadeTex(c, r) }));
-  const roofMat = new THREE.MeshLambertMaterial({ color: '#a2604a' }); // terrats de rajola
-  const walkMat = new THREE.MeshLambertMaterial({ color: '#a9a69f' });
+  const plaster = mats?.plasterImg || [];
+  const facadeMats = palettes.map((c, k) => mats?.pbr
+    ? new THREE.MeshStandardMaterial({ map: facadeTex(c, r, plaster[k % plaster.length]), normalMap: mats.plasterNor[k % 3] || null, normalScale: new THREE.Vector2(.6, .6), roughness: .92, metalness: 0 })
+    : new THREE.MeshLambertMaterial({ map: facadeTex(c, r, plaster[k % plaster.length]) }));
+  facadeMats.forEach(m => { if (m.normalMap) m.normalMap.repeat.set(1, 1); });
+  const roofMat = mats?.roof?.map ? mats.roof : new THREE.MeshLambertMaterial({ color: '#a2604a' }); // terrats de rajola
+  let walkMat = new THREE.MeshLambertMaterial({ color: '#a9a69f' });
+  if (mats?.paving?.map) { walkMat = mats.paving; walkMat.color = new THREE.Color('#d8d4cc'); for (const k of ['map', 'normalMap', 'roughnessMap']) walkMat[k]?.repeat.set(1 / 2.2, 1 / 2.2); }
   const yardMat = new THREE.MeshLambertMaterial({ color: '#7d8a6a' });
   const byMat = facadeMats.map(() => []); const roofs = [], walks = [], yards = [];
   const rubble = [];
@@ -105,7 +118,7 @@ export function buildCity(scene, { seed = 1, quality = 'mid' } = {}) {
       const g = boxUV(new THREE.BoxGeometry(s.len, hgt, DEPTH), s.len, hgt, DEPTH);
       g.rotateY(s.ry); g.translate(s.x, hgt / 2, s.z);
       byMat[Math.floor(r() * facadeMats.length)].push(g);
-      const rf = new THREE.BoxGeometry(s.len - .6, .6, DEPTH - .6); rf.rotateY(s.ry); rf.translate(s.x, hgt + .3, s.z); roofs.push(rf);
+      const rf = boxUV(new THREE.BoxGeometry(s.len - .6, .6, DEPTH - .6), (s.len - .6) / 1.2, .6, (DEPTH - .6) / 1.2); rf.rotateY(s.ry); rf.translate(s.x, hgt + .3, s.z); roofs.push(rf);
       if (damaged) { const dx = s.x - cx, dz = s.z - cz, n = Math.hypot(dx, dz) || 1, o = DEPTH / 2 + 3; rubble.push({ x: s.x + dx / n * o, z: s.z + dz / n * o, n: 10 }); }
     });
   }
@@ -127,10 +140,10 @@ export function buildCity(scene, { seed = 1, quality = 'mid' } = {}) {
 
   sagradaFamilia(scene, blockCenter(SAGRADA.col, SAGRADA.row));
   const hospital = gloriesHospital(scene, anim);
-  redZone(scene, colliders, anim, r);
+  redZone(scene, colliders, anim, r, models, mixers);
 
   // Runa i cotxes abandonats (obstacles circulars).
-  const debrisGeo = [], debrisMat = new THREE.MeshLambertMaterial({ color: '#9b9186' });
+  const debrisGeo = [], debrisMat = mats?.rubble?.map ? mats.rubble : new THREE.MeshLambertMaterial({ color: '#9b9186' });
   const pile = (x, z, n, spread = 4, size = 1.4) => {
     for (let k = 0; k < n; k++) { const s = size * (.5 + r()); const g = new THREE.DodecahedronGeometry(s, 0); g.rotateY(r() * 3); g.translate(x + (r() - .5) * spread * 2, s * .5, z + (r() - .5) * spread * 2); debrisGeo.push(g); }
     colliders.circles.push({ x, z, r: spread * .9 });
@@ -160,10 +173,17 @@ export function buildCity(scene, { seed = 1, quality = 'mid' } = {}) {
     beacon.position.y = 30; grp.add(beacon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(8, 9.2, 40), new THREE.MeshBasicMaterial({ color: '#ff8a3d', transparent: true, opacity: .9, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = .25; grp.add(ring);
-    // Víctimes estirades (figures neutres).
+    // Víctimes: models humans (MPFB) estirats a terra o drets si caminen; si no n'hi ha, figures neutres.
     const figs = inc.victims.map((v, k) => {
-      const f = person(v.arch === 'walker' ? '#3f6fb5' : '#7a4a8c', v.arch !== 'walker', 1.6);
-      f.position.set(-5 + k * 4, 0, 4 + (k % 2) * 2); grp.add(f); return f;
+      const lying = v.arch !== 'walker', m = instance(models, victimModel(v));
+      let f;
+      if (m) {
+        f = m.obj; m.play('idle'); m.mixer && mixers.push(m.mixer);
+        if (lying) { f.rotation.set(-Math.PI / 2, 0, (k % 2 ? .4 : -.3)); f.position.y = .18; }
+        else f.rotation.y = Math.PI * .8;
+      } else f = person(v.arch === 'walker' ? '#3f6fb5' : '#7a4a8c', lying, 1.6);
+      const px = -5 + k * 4, pz = 4 + (k % 2) * 2;
+      f.position.x = px; f.position.z = pz; grp.add(f); return f;
     });
     grp.visible = false;
     incidents[inc.id] = { grp, beacon, ring, figs };
@@ -171,7 +191,7 @@ export function buildCity(scene, { seed = 1, quality = 'mid' } = {}) {
   });
   if (debrisGeo.length) add(debrisGeo, debrisMat);
   carsGeo.forEach((g, k) => add(g, new THREE.MeshLambertMaterial({ color: carCols[k] })));
-  return { colliders, anim, incidents, hospital };
+  return { colliders, anim, incidents, hospital, mixers };
 }
 
 /* ---------- Figures ---------- */
@@ -232,7 +252,7 @@ function gloriesHospital(scene, anim) {
   return { group: g, dock };
 }
 
-function redZone(scene, colliders, anim, r) {
+function redZone(scene, colliders, anim, r, models, mixers) {
   const z = RED_ZONE, tapeM = new THREE.MeshBasicMaterial({ map: tapeTex() });
   tapeM.map.repeat.set(4, 1);
   for (const x of [z.x0 - 2, z.x1 + 2]) {
@@ -243,7 +263,11 @@ function redZone(scene, colliders, anim, r) {
   const cx = (z.x0 + z.x1) / 2, cz = (z.z0 + z.z1) / 2;
   const truck = new THREE.Mesh(new THREE.BoxGeometry(9, 3.2, 2.6), new THREE.MeshLambertMaterial({ color: '#c62828' })); truck.position.set(cx - 30, 1.6, cz + 2); truck.castShadow = true; scene.add(truck);
   colliders.circles.push({ x: cx - 30, z: cz + 2, r: 4.6 });
-  for (let k = 0; k < 5; k++) { const b = person('#2b2b2b', false); b.position.set(cx - 10 + k * 6, 0, cz - 3 + (k % 2) * 4); scene.add(b); }
+  for (let k = 0; k < 5; k++) {
+    const m = instance(models, 'bomber'); const b = m ? m.obj : person('#2b2b2b', false);
+    if (m) { m.play(k % 2 ? 'walk' : 'idle'); m.mixer && mixers.push(m.mixer); b.rotation.y = k * 1.3; }
+    b.position.set(cx - 10 + k * 6, 0, cz - 3 + (k % 2) * 4); scene.add(b);
+  }
   const mat = new THREE.MeshLambertMaterial({ color: '#8f8579' });
   for (let k = 0; k < 40; k++) { const s = 1 + r() * 2.2; const d = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), mat); d.position.set(cx + 8 + (r() - .5) * 40, s * .4, z.z0 - 2 + r() * 10); d.castShadow = true; scene.add(d); }
   const lbl = labelSprite('ZONA VERMELLA · NOMÉS RESCAT', '#ffffff', '#c62828'); lbl.position.set(cx, 8, cz); lbl.scale.set(36, 4.5, 1); scene.add(lbl);

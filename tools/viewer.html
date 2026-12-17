@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8"><title>Visor de models · Rèplica BCN</title>
+<style>body{margin:0;background:#c9bba6;font:14px system-ui}#ui{position:fixed;left:10px;top:10px;background:#fff;padding:8px;border-radius:8px;display:flex;gap:6px;flex-wrap:wrap}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+</head>
+<body>
+<div id="ui"><select id="m"></select><select id="a"></select><span id="info"></span></div>
+<script type="module">
+// Visor de desenvolupament: carrega un GLB d'assets/models i en reprodueix les animacions.
+import * as THREE from 'three';
+import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from '../vendor/addons/loaders/HDRLoader.js';
+const MODELS = ['tes_f', 'tes_m', 'v_f', 'v_f_old', 'v_f_young', 'v_m', 'v_m_old', 'v_m_young', 'bomber', 'ambulance', 'facade'];
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#c9bba6');
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, .1, 200);
+scene.add(new THREE.HemisphereLight('#fff', '#666', 1.2)); const sun = new THREE.DirectionalLight('#fff', 2); sun.position.set(3, 6, 4); scene.add(sun);
+new HDRLoader().load('../assets/tex/sky_1k.hdr', t => { const pm = new THREE.PMREMGenerator(r); t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = pm.fromEquirectangular(t).texture; });
+const grid = new THREE.GridHelper(10, 10); scene.add(grid);
+let obj = null, mixer = null, clips = [];
+const sel = document.getElementById('m'), asel = document.getElementById('a');
+MODELS.forEach(n => sel.add(new Option(n, n)));
+const q = new URLSearchParams(location.search); sel.value = q.get('m') || 'tes_f';
+async function load(n) {
+  if (obj) scene.remove(obj);
+  try {
+    const g = await new GLTFLoader().loadAsync(`../assets/models/${n}.glb`); obj = g.scene; scene.add(obj);
+    obj.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { if (m.transparent || m.alphaTest) { m.transparent = false; m.alphaTest = /eye/i.test(m.name) ? 0 : .45; m.depthWrite = true; } if (/eye/i.test(m.name) && m.map) { m.transparent = false; } }); });
+    const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const d = Math.max(size.x, size.y, size.z) * 1.6; cam.position.set(c.x + d * .7, c.y + d * .35, c.z + d); cam.lookAt(c);
+    mixer = new THREE.AnimationMixer(obj); clips = g.animations; asel.innerHTML = ''; clips.forEach(a => asel.add(new Option(a.name, a.name)));
+    if (clips.length) { asel.value = q.get('a') || clips[0].name; mixer.clipAction(clips.find(c => c.name === asel.value)).play(); }
+    document.getElementById('info').textContent = `${size.x.toFixed(2)}×${size.y.toFixed(2)}×${size.z.toFixed(2)} m · ${clips.length} animacions`;
+    window.__ready = true;
+  } catch (e) { document.getElementById('info').textContent = 'No trobat: ' + n; }
+}
+sel.onchange = () => load(sel.value);
+asel.onchange = () => { mixer.stopAllAction(); mixer.clipAction(clips.find(c => c.name === asel.value)).play(); };
+load(sel.value);
+const clock = new THREE.Clock();
+r.setAnimationLoop(() => { const dt = clock.getDelta(); mixer && mixer.update(dt); if (obj && !q.get('still')) obj.rotation.y += dt * .3; r.render(scene, cam); });
+</script>
+</body>
+</html>

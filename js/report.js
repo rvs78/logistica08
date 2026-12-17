@@ -56,9 +56,9 @@ export async function buildReport(s, a, r) {
   para('Nota = 1 + 9 × punts / 100. Precisió (45): encert 1, sobretriatge 0,5, infratriatge 0. Camí (15): passos START necessaris, en ordre, sense passos de més. Recursos (15): primer contacte, zona, polsera i víctimes vermelles a temps. Seguretat (10): zona vermella i xocs. Temps (15): temps mitjà de triatge.', 8, MUTED);
   title('Estadístiques', 11.5);
   const st = r.stats;
-  const stats = [['Víctimes ateses', `${st.attended} / ${st.victims}`], ['Triades a l\'hospital', `${st.triaged} / ${st.hospNeeded}`], ['Encerts de color', String(st.correct)], ['Infratriatges', String(st.under)], ['Sobretriatges', String(st.over)], ['Vermells a temps', `${st.saved} / ${st.reds}`], ['Temps mitjà de triatge', `${st.tAvg} s`], ['Entrades a zona vermella', String(st.redZone)], ['Xocs', String(st.crashes)]];
+  const stats = [['Víctimes ateses', `${st.attended} / ${st.victims}`], ['Triades a l\'hospital', `${st.triaged} / ${st.hospNeeded}`], ['Encerts de color', String(st.correct)], ['Infratriatges', String(st.under)], ['Sobretriatges', String(st.over)], ['Vermells a temps', `${st.saved} / ${st.reds}`], ['Retriatges fets', String(st.retriage)], ['Temps mitjà de triatge', `${st.tAvg} s`], ['Entrades a zona vermella', String(st.redZone)], ['Xocs', String(st.crashes)]];
   const cw = CW / 3; stats.forEach((x, i) => { const xx = M + (i % 3) * cw, yy = y + Math.floor(i / 3) * 14; doc.setFillColor(247, 243, 236); doc.roundedRect(xx, yy, cw - 3, 12, 2, 2, 'F'); set(7.6, 'normal', MUTED); doc.text(t(x[0]), xx + 3, yy + 4.6); set(11, 'bold', NAVY); doc.text(t(x[1]), xx + 3, yy + 10); });
-  y += 45;
+  y += 59;
   title('Matriu de triatge', 11.5);
   para('Files: color correcte segons START. Columnes: color assignat. La diagonal són encerts.', 8, MUTED);
   const cell = 24, x0 = M + 30;
@@ -79,7 +79,7 @@ export async function buildReport(s, a, r) {
       const v = row.v, tr = v.triage;
       return [{ txt: `${v.who}\n${incName(v.inc)}\n${v.injury}`, bold: false },
         row.cGot ? CONTACT_NAMES[row.cGot] : 'No atesa',
-        tr ? { txt: `${COLORS[tr.color].n.toUpperCase()} · ${ZONES[tr.zone]}\nPolsera: ${TAGS[tr.tag]}\n${tr.secs} s · passos: ${tr.steps.map(x => STEP_NAMES[x]).join(' > ')}${tr.rrEst != null ? `\nFR comptada: ${tr.rrEst} rpm` : ''}`, col: TC[tr.color], bold: true } : '—',
+        tr ? { txt: `${COLORS[tr.color].n.toUpperCase()} · ${ZONES[tr.zone]}\nPolsera: ${TAGS[tr.tag]}\n${tr.secs} s · passos: ${tr.steps.map(x => STEP_NAMES[x]).join(' > ')}${tr.rrEst != null ? `\nFR comptada: ${tr.rrEst} rpm` : ''}${v.retriage ? `\nRetriatge: ${COLORS[v.retriage.color].n.toUpperCase()}` : (v.needsRetriage ? '\nRetriatge: no fet' : '')}`, col: TC[tr.color], bold: true } : '—',
         row.hosp ? { txt: COLORS[row.ref].n.toUpperCase(), col: TC[row.ref], bold: true } : CONTACT_NAMES[row.cRef],
         row.notes.length ? row.notes.join('\n') : { txt: 'Tot correcte.', col: OK, bold: true }];
     }), { sz: 7.4 });

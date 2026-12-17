@@ -4,17 +4,18 @@ import { BOUNDS } from '../../data/scenario.js';
 
 export function ambulanceMesh() {
   const g = new THREE.Group();
-  const yellow = new THREE.MeshLambertMaterial({ color: '#f2d21b' }), green = new THREE.MeshLambertMaterial({ color: '#1f7a3a' });
+  // Patró Battenberg verd fluorescent (nova imatge de les ambulàncies del SEM, 2026).
+  const base = new THREE.MeshLambertMaterial({ color: '#f3f5f2' }), green = new THREE.MeshLambertMaterial({ color: '#7cf000', emissive: '#1c3a00' });
   const white = new THREE.MeshLambertMaterial({ color: '#f4f4f1' }), glass = new THREE.MeshLambertMaterial({ color: '#27313d' });
-  const box = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.5, 4.1), yellow); box.position.set(0, 1.65, -.6);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.7, 1.7), yellow); cab.position.set(0, 1.25, 2.2);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.5, 4.1), base); box.position.set(0, 1.65, -.6);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.7, 1.7), base); cab.position.set(0, 1.25, 2.2);
   const wind = new THREE.Mesh(new THREE.BoxGeometry(2.0, .8, .1), glass); wind.position.set(0, 1.7, 3.06);
   const roof = new THREE.Mesh(new THREE.BoxGeometry(2.32, .06, 4.12), white); roof.position.set(0, 2.93, -.6);
   g.add(box, cab, wind, roof);
   // Escaquer (battenburg) verd i groc als laterals.
   for (let k = 0; k < 6; k++) for (const sx of [-1.16, 1.16]) {
-    const sq = new THREE.Mesh(new THREE.BoxGeometry(.04, .45, .68), k % 2 ? green : yellow); sq.position.set(sx, 1.25, -2.4 + k * .7); g.add(sq);
-    const sq2 = new THREE.Mesh(new THREE.BoxGeometry(.04, .45, .68), k % 2 ? yellow : green); sq2.position.set(sx, 1.7, -2.4 + k * .7); g.add(sq2);
+    const sq = new THREE.Mesh(new THREE.BoxGeometry(.04, .45, .68), k % 2 ? green : base); sq.position.set(sx, 1.25, -2.4 + k * .7); g.add(sq);
+    const sq2 = new THREE.Mesh(new THREE.BoxGeometry(.04, .45, .68), k % 2 ? base : green); sq2.position.set(sx, 1.7, -2.4 + k * .7); g.add(sq2);
   }
   const crossM = new THREE.MeshBasicMaterial({ color: '#1f7a3a' });
   const c1 = new THREE.Mesh(new THREE.BoxGeometry(1.2, .05, .4), crossM), c2 = new THREE.Mesh(new THREE.BoxGeometry(.4, .05, 1.2), crossM);
@@ -30,6 +31,18 @@ export function ambulanceMesh() {
   return g;
 }
 
+/** Col·lisió d'un cercle de radi r amb les illes (octàgons), els obstacles (cercles) i els límits. */
+export function isBlocked(col, x, z, r) {
+  if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1) return true;
+  for (const b of col.blocks) {
+    const dx = Math.abs(x - b.x), dz = Math.abs(z - b.z);
+    if (dx > b.h + r || dz > b.h + r) continue;
+    if (dx + dz <= 2 * b.h - b.c + r * 1.2) return true;
+  }
+  for (const c of col.circles) { if ((x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + r * .7) ** 2) return true; }
+  return false;
+}
+
 export class Car {
   constructor(mesh, colliders, pos) {
     this.mesh = mesh; this.col = colliders;
@@ -37,17 +50,7 @@ export class Car {
     this.input = { up: 0, down: 0, left: 0, right: 0, brake: 0 };
     this.crashes = 0; this._cool = 0; this.onCrash = null;
   }
-  blocked(x, z) {
-    if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1) return true;
-    const r = this.r;
-    for (const b of this.col.blocks) {
-      const dx = Math.abs(x - b.x), dz = Math.abs(z - b.z);
-      if (dx > b.h + r || dz > b.h + r) continue;
-      if (dx + dz <= 2 * b.h - b.c + r * 1.2) return true;
-    }
-    for (const c of this.col.circles) { if ((x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + r * .7) ** 2) return true; }
-    return false;
-  }
+  blocked(x, z) { return isBlocked(this.col, x, z, this.r); }
   step(dt) {
     const I = this.input, MAX = 19, REV = -6;
     const acc = I.up ? 10 : 0, rev = I.down ? (this.v > .5 ? 22 : 7) : 0;

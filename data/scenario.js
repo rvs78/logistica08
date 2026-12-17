@@ -28,10 +28,10 @@ export const COLORS = {
 };
 export const COLOR_KEYS = ['red', 'yellow', 'green', 'black'];
 export const ZONES = {
-  reanim: 'Reanimació i estabilització (SVA)',
-  obs: 'Tractament precoç i observació',
-  lleus: 'Lleus i espera',
-  cadav: 'Àrea de cadàvers'
+  reanim: 'PMA · Estabilització (SVA)',
+  obs: 'PMA · Observació i tractament precoç',
+  lleus: 'PMA · Lleus i espera',
+  cadav: 'Dipòsit de cadàvers'
 };
 export const TAGS = { canell: 'Al canell', turmell: 'Al turmell', roba: 'A la roba' };
 
@@ -39,29 +39,41 @@ export const TAGS = { canell: 'Al canell', turmell: 'Al turmell', roba: 'A la ro
 // Cada víctima: arquetip clínic fix (categoria START garantida); noms, edats i constants varien amb la llavor.
 export const INCIDENTS = [
   { id: 'metro', at: 4, x: 2 * P - 34, z: P, kind: 'metro', title: 'Boca de metro de Sagrada Família', where: 'Provença amb Marina',
-    radio: 'Avís 1. Boca de metro de Sagrada Família, Provença amb Marina: persones ferides a la sortida de l\'estació.',
+    call: 'Avís 1. Boca de metro de Sagrada Família, Provença amb Marina: persones ferides a la sortida de l\'estació.',
     victims: [
-      { arch: 'walker', sex: 'f', age: [24, 38], injury: 'Ferida sagnant a l\'avantbraç', desc: 'S\'acosta caminant amb el braç embolicat amb una bufanda.', sayWalk: 'Sí, sí, puc caminar. Només és el braç.' },
+      { arch: 'walker', sex: 'f', age: [24, 38], lang: 'es', injury: 'Ferida sagnant a l\'avantbraç', desc: 'S\'acosta caminant amb el braç embolicat amb una bufanda.', sayWalk: 'Sí, sí, puedo andar. Solo es el brazo.' },
       { arch: 'rr_high', sex: 'm', age: [40, 62], injury: 'Contusió toràcica (l\'ha atrapat la gentada a l\'escala)', desc: 'Estirat a terra, respira molt de pressa i es queixa del pit.', sayWalk: 'No puc… no puc aixecar-me…', sayObey: 'Sí… et sento… (et prem la mà)', deadline: 540 }
     ] },
   { id: 'facana', at: 40, x: 3 * P + 36, z: 2 * P, kind: 'facade', title: 'Façana caiguda', where: 'Mallorca amb Lepant',
-    radio: 'Avís 2. Mallorca amb Lepant: ha caigut part d\'una façana sobre la vorera. Dues víctimes.',
+    call: 'Avís 2. Mallorca amb Lepant: ha caigut part d\'una façana sobre la vorera. Dues víctimes.',
     victims: [
       { arch: 'yellow_frac', sex: 'm', age: [19, 30], injury: 'Cuixa deformada (possible fractura de fèmur)', desc: 'Assegut a terra, pàl·lid però parla bé i sap on és.', sayWalk: 'No puc, la cama no m\'aguanta!', sayObey: 'D\'acord, ja està. (et prem la mà)' },
       { arch: 'no_pulse', sex: 'f', age: [45, 66], injury: 'Hemorràgia a l\'abdomen per cops de runa', desc: 'Estirada, suada i molt pàl·lida. Respon fluix.', sayWalk: '…no… no puc…', sayObey: 'Sí… (et prem la mà, sense força)', deadline: 720 }
     ] },
   { id: 'cotxe', at: 95, x: P + 34, z: 4 * P, kind: 'car', title: 'Cotxes aixafats per runa', where: 'Aragó amb Sardenya',
-    radio: 'Avís 3. Aragó amb Sardenya: un balcó ha caigut sobre dos cotxes. Tres persones ferides.',
+    call: 'Avís 3. Aragó amb Sardenya: un balcó ha caigut sobre dos cotxes. Tres persones ferides.',
     victims: [
       { arch: 'airway_red', sex: 'm', age: [55, 72], injury: 'Traumatisme cranial; inconscient al seient', desc: 'No es mou ni sembla que respiri.', sayWalk: '', sayObey: '', deadline: 900 },
-      { arch: 'yellow_tce', sex: 'f', age: [30, 50], injury: 'Cop al cap i talls a la cara', desc: 'Atrapada al cotxe però conscient i orientada.', sayWalk: 'Tinc les cames atrapades, no puc sortir.', sayObey: 'Sí, entesa. (et prem la mà)' },
+      { arch: 'yellow_tce', sex: 'f', age: [30, 50], injury: 'Cop al cap i talls a la cara', desc: 'Atrapada al cotxe però conscient i orientada.', sayWalk: 'Tinc les cames atrapades, no puc sortir.', sayObey: 'Sí, entesa. (et prem la mà)', worsens: true },
       { arch: 'no_obey', sex: 'm', age: [18, 28], injury: 'Traumatisme cranial; desorientat', desc: 'Estirat al costat del cotxe, obre els ulls però no respon amb sentit.', sayWalk: '(murmura paraules sense sentit)', sayObey: '(no fa cas: no et prem la mà)', deadline: 1080 }
     ] },
   { id: 'escola', at: 150, x: 4 * P, z: 3 * P + 38, kind: 'school', title: 'Escola amb el pati esquerdat', where: 'Padilla amb València',
-    radio: 'Avís 4. Escola de Padilla amb València: el conserge i una alumna ferits al pati.',
+    call: 'Avís 4. Escola de Padilla amb València: el conserge i una alumna ferits al pati.',
     victims: [
       { arch: 'walker', sex: 'f', age: [13, 16], injury: 'Rascades a les cames i molt espantada', desc: 'Camina plorant cap a tu.', sayWalk: 'Puc caminar… on és la meva mare?' },
       { arch: 'dead', sex: 'm', age: [58, 66], injury: 'Atrapat sota un mur del pati', desc: 'Immòbil sota la runa. No respira.', sayWalk: '', sayObey: '' }
+    ] },
+  // Avisos que apareixen amb les rèpliques (at: null → els activa la rèplica).
+  { id: 'bar', at: null, x: 0, z: 3 * P + 40, kind: 'facade', title: 'Bar amb el sostre esfondrat', where: 'Sicília amb València',
+    call: 'Avís 5. Després de la rèplica, s\'ha esfondrat el sostre d\'un bar a Sicília amb València. Dues persones ferides.',
+    victims: [
+      { arch: 'yellow_tce', sex: 'm', age: [62, 78], lang: 'es', injury: 'Ferida al cap i dolor al maluc', desc: 'Assegut a terra, desorientat però contesta.', sayWalk: 'No me puedo levantar, me duele mucho la cadera.', sayObey: 'Sí, sí… (te aprieta la mano)', worsens: true },
+      { arch: 'walker', sex: 'f', age: [20, 34], injury: 'Talls lleus a les mans', desc: 'Camina i ajuda els altres clients.', sayWalk: 'Estic bé, puc caminar. Ajudeu el senyor!' }
+    ] },
+  { id: 'farmacia', at: null, x: 5 * P + 36, z: 2 * P, kind: 'car', title: 'Farmàcia amb l\'aparador trencat', where: 'Mallorca amb Castillejos',
+    call: 'Avís 6. Mallorca amb Castillejos: la segona rèplica ha fet caure l\'aparador d\'una farmàcia. Una víctima greu.',
+    victims: [
+      { arch: 'rr_high', sex: 'f', age: [50, 68], lang: 'es', injury: 'Talls profunds al tòrax per vidres', desc: 'Estirada, respira molt de pressa i angoixada.', sayWalk: 'No… no puedo respirar bien…', sayObey: 'Sí… (te aprieta la mano)', deadline: 1260 }
     ] }
 ];
 
@@ -77,6 +89,9 @@ export const ARCH = {
   dead: { walks: false, breathes: false, airway: false, rr: [0, 0], radial: false, crt: [0, 0], obeys: false, spo2: [0, 0], hr: [0, 0] }
 };
 // Estat en què queda una víctima vermella si no arriba a temps (empitjora fins a la parada).
+// Empitjorament d'un groc amb TCE al PMA (retriatge): deixa d'obeir ordres i respira més de pressa.
+export const WORSENED = { obeys: false, rr: 26, hr: 58, spo2: 93 };
+export const RETRIAGE_AFTER = 240; // s des del triatge
 export const DETERIORATED = { walks: false, breathes: false, airway: false, rr: 0, radial: false, crt: 0, obeys: false, spo2: 0, hr: 0 };
 
 export const NAMES = {
@@ -84,15 +99,45 @@ export const NAMES = {
   m: ['Jordi', 'Pau', 'Ahmed', 'Javier', 'Oriol', 'Miquel', 'Carlos', 'Iker', 'Raül', 'Enric', 'Bilal', 'Sergi']
 };
 
-// Ràdio: textos fixos (CECAT en terracota).
+// Comunicacions (SEM Catalunya). CECOS: Centre Coordinador del SEM (assigna avisos i destinacions; trucades 061/112).
+// CECAT: Centre de Coordinació Operativa de Catalunya (Protecció Civil; SISMICAT, rèpliques, talls i zones).
+// PMA: Punt Mèdic Avançat de l'Àrea Sanitària de les Glòries (triatge i estabilització).
+export const UNIT = 'SVB Glòries 1';
+export const SENDERS = {
+  CECOS: { n: 'CECOS', full: 'Centre Coordinador del SEM', cls: 'cecos' },
+  CECAT: { n: 'CECAT', full: 'Centre de Coordinació Operativa de Catalunya', cls: 'cecat' },
+  PMA: { n: 'PMA Glòries', full: 'Punt Mèdic Avançat · Àrea Sanitària', cls: 'pma' },
+  Companya: { n: 'Company/a', full: 'Tècnic/a de la teva SVB', cls: 'mate' },
+  Tu: { n: 'Tu', full: '', cls: 'me' }
+};
 export const RADIO = {
   start: [
-    ['CECAT', 'H+6. Terratrèmol de magnitud 6,1 a les 06:42. SISMICAT activat. Fase secundària: transport sanitari i hospital de campanya.'],
-    ['SEM', 'Unitat SVB, l\'hospital de campanya de les Glòries és operatiu. Sant Pau i el Clínic estan saturats: tots els trasllats, a les Glòries.'],
-    ['CECAT', 'Bombers treballen a Provença entre Lepant i Padilla. Zona vermella: no hi entreu.']
+    ['CECAT', 'SISMICAT activat. Terratrèmol de magnitud 6,1 a les 06:42. H+6: fase secundària. Prioritat sanitària: transport sanitari i hospital de campanya.'],
+    ['CECOS', `${'SVB Glòries 1'}, l'Àrea Sanitària de les Glòries és operativa: el PMA hi fa el triatge i l'estabilització. Sant Pau i el Clínic estan saturats: tots els trasllats, al PMA de les Glòries.`],
+    ['CECAT', 'Bombers treballen a Provença entre Lepant i Padilla. Zona vermella: només rescat. No hi entreu.']
   ],
-  redZone: ['CECAT', 'Unitat SVB, sou dins la zona vermella! Només hi treballen els equips de rescat. Sortiu-ne ara.'],
-  full: ['Companya', 'Anem plens: dues víctimes a bord. Cap a les Glòries.'],
-  hospital: ['SEM', 'Rebut. Entreu al box de triatge: classifiqueu i assigneu zona.'],
-  allDone: ['CECAT', 'No queden avisos pendents a la vostra zona. Bona feina: tanqueu l\'operació i feu el balanç.']
+  redZone: ['CECAT', 'SVB Glòries 1, sou dins la zona vermella! Només hi treballen els equips de rescat. Sortiu-ne ara.'],
+  hospital: ['PMA', 'Rebut. Passeu al box de triatge del PMA: classifiqueu i assigneu zona.'],
+  allDone: ['CECOS', 'SVB Glòries 1, no queden avisos pendents a la vostra zona. Bona feina: tanqueu l\'operació i feu el balanç.']
 };
+
+// Uniforme del TES (avatar). PENDENT DE VALIDAR pel professor: colors aproximats d'un uniforme d'alta visibilitat del SEM.
+// Ambulàncies 2026: patró Battenberg verd fluorescent (premsa del SEM, abril 2026).
+export const UNIFORM = {
+  jacket: '#d7f000',     // jaqueta d'alta visibilitat
+  shoulders: '#1c6b3a',  // espatlles i laterals
+  reflect: '#e9eef2',    // bandes reflectants
+  trousers: '#24343f',   // pantaló
+  boots: '#151515',
+  label: 'SEM'
+};
+export const AVATARS = {
+  f: { n: 'TES noia', hair: '#3b2a20', skin: '#e2b48f', ponytail: true },
+  m: { n: 'TES noi', hair: '#2a1f18', skin: '#c99672', ponytail: false }
+};
+
+// Rèpliques: avisos del CECAT, carrers tallats per runa (tram del graf) i, de vegades, un avís nou.
+export const AFTERSHOCKS = [
+  { at: 330, mag: '4,3', cut: [[3, 3], [3, 4]], x: 3 * P, z: 3.5 * P, street: 'Lepant entre València i Aragó', spawn: 'bar' },
+  { at: 720, mag: '3,9', cut: [[4, 2], [5, 2]], x: 4.5 * P, z: 2 * P, street: 'Mallorca entre Padilla i Castillejos', spawn: 'farmacia' }
+];

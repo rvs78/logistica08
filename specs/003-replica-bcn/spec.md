@@ -1,6 +1,6 @@
 # Especificació 003 · «Rèplica BCN» · Triatge START en món obert
 
-- **Estat**: v1 · F1 «vertical slice» (17-12-2026)
+- **Estat**: v2 · F1 publicada (17-12-2026) · F2 en curs (17-12-2026)
 - **Mòdul**: 0053 Logística sanitària en emergències · CFGM Emergències Sanitàries (TES) · TES 1M · ISVH
 - **Unitat**: UD3 · La resposta (§3.1 fases i sectorització, §3.3 atenció sanitària i START, §3.4 hospital de campanya). Font única: presentació Canva «UD3 · La resposta» (vegeu `content-map.md`).
 - **Repositori**: `rvs78/logistica08` (GitHub Pages, branca `main`, arrel). Encara només en local fins que l'F1 sigui estable.
@@ -54,3 +54,19 @@ Camí necessari: els passos fins al que decideix (el pas 4 es compleix amb el po
 1. `node tests/start.test.mjs`: els 6 casos de la diapositiva 31 i tots els arquetips de `data/scenario.js` donen el color esperat.
 2. `node tests/eval.test.mjs`: una partida perfecta simulada treu ≥ 9; una partida buida treu 1; un infratriatge resta més que un sobretriatge.
 3. `python tests/e2e.py http://localhost:8765/ <dir>`: entrada, briefing, conducció automàtica fins a un avís, primer contacte, hospital, triatge, debriefing i PDF a 1920×1080 i 1366×768 sense errors de consola.
+
+## F2 · Avatar, comunicacions del SEM i món dinàmic (decisions del professor, 17-12-2026)
+| Pregunta | Decisió |
+| --- | --- |
+| Avatar | L'alumne tria **TES noia** o **TES noi** abans de començar; és el seu avatar jugable, amb l'uniforme del SEM |
+| Terminologia | Tots els conceptes, del **SEM Catalunya**: CECOS, CECAT, unitat SVB, Àrea Sanitària, PMA, PME |
+| Comunicacions | Trucades del **CECOS** i avisos del **CECAT** com a notificacions |
+
+**REQ-12** Selector d'avatar al briefing (TES noia / TES noi). Sense avatar no es pot començar. Es desa amb la partida i es veu al HUD i al box.
+**REQ-13** Avatar a peu: <kbd>F</kbd> baixa i puja de l'ambulància (aturada); a peu es camina amb WASD (Maj per córrer) i la càmera s'acosta. El primer contacte només es pot fer a peu, a menys de 14 m de l'avís; per carregar una víctima l'ambulància ha de ser a menys de 30 m.
+**REQ-14** Trucades del **CECOS** (Centre Coordinador del SEM): cada avís arriba com a trucada entrant que sona fins que es respon (botó o <kbd>R</kbd>); l'avís no s'assigna ni apareix al mapa fins que es respon. Una sola trucada visible; la resta, en cua amb comptador. Avisos del **CECAT** (SISMICAT, zona vermella, rèpliques, talls) i del **PMA Glòries** com a notificacions informatives. Tot queda al registre de comunicacions.
+**REQ-15** Rèpliques (CECAT): sacsejada, so, runa que talla un tram de carrer (col·lisió) i GPS que recalcula. Cada rèplica pot portar un avís nou del CECOS (avisos 5 i 6).
+**REQ-16** Retriatge: un groc amb TCE triat com a groc empitjora al PMA al cap de 4 min (deixa d'obeir); el PMA ho notifica i l'alumne ha de tornar a les Glòries i fer el retriatge al box. Compta a «Gestió de recursos» només si algun pacient ha empitjorat.
+**REQ-17** Imatge del SEM: ambulàncies amb patró Battenberg verd fluorescent (premsa del SEM, 2026). Uniforme de l'avatar configurable a `data/scenario.js` (`UNIFORM`), pendent de validar pel professor.
+
+**Pendent de l'F2:** geometria real d'OpenStreetMap (Diagonal, Gran Via i plaça de les Glòries al seu lloc), més tasques secundàries (senyalitzar una fuga de gas, informar el CECAT d'un edifici en ruïna).

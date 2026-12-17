@@ -41,7 +41,7 @@ export function minimap(canvas) {
   }
   const ro = new ResizeObserver(sizeIt); ro.observe(canvas); sizeIt();
   return {
-    draw({ car, incidents, route, t }) {
+    draw({ car, foot, incidents, route, t }) {
       g.drawImage(base, 0, 0);
       if (route && route.length > 1) {
         g.strokeStyle = '#4fc3ff'; g.lineWidth = Math.max(2.5, 3 * sc * 3); g.lineJoin = 'round'; g.setLineDash([]);
@@ -53,6 +53,7 @@ export function minimap(canvas) {
         g.beginPath(); g.arc(X(i.x), Z(i.z), 8 * sc * 3 * (i.sel ? pulse : 1), 0, 7); g.fill(); g.stroke();
         g.fillStyle = '#fff'; g.font = `bold ${Math.max(9, 10 * sc * 3)}px DM Sans`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i.n), X(i.x), Z(i.z) + .5);
       });
+      if (foot) { g.fillStyle = '#d7f000'; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.arc(X(foot.x), Z(foot.z), Math.max(4, 4.5 * sc * 3), 0, 7); g.fill(); g.stroke(); }
       g.save(); g.translate(X(car.x), Z(car.z)); g.rotate(-car.h + Math.PI);
       const s = Math.max(5, 7 * sc * 3); g.fillStyle = '#f2d21b'; g.strokeStyle = '#111'; g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(0, -s * 1.3); g.lineTo(s, s); g.lineTo(0, s * .5); g.lineTo(-s, s); g.closePath(); g.fill(); g.stroke(); g.restore();
@@ -61,7 +62,7 @@ export function minimap(canvas) {
   };
 }
 
-const WHO = { CECAT: 'cecat', SEM: 'sem', Companya: 'mate', Víctima: 'vict', Tu: 'me' };
+const WHO = { CECAT: 'cecat', CECOS: 'cecos', 'PMA Glòries': 'pma', SEM: 'cecos', 'Company/a': 'mate', Companya: 'mate', Víctima: 'vict', Tu: 'me' };
 export function radioLine(host, clock, who, text) {
   const li = document.createElement('li');
   li.className = `rl ${WHO[who] || ''}`;

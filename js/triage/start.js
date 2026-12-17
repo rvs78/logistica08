@@ -1,6 +1,6 @@
 // Algoritme START de referència (UD3, diapositives 30–32) i generació de víctimes amb llavor.
 // Funcions pures: es poden provar amb Node (tests/start.test.mjs).
-import { INCIDENTS, ARCH, NAMES, DETERIORATED } from '../../data/scenario.js';
+import { INCIDENTS, ARCH, NAMES, DETERIORATED, WORSENED } from '../../data/scenario.js';
 
 /* ---------- Llavor ---------- */
 export function hash(str) { let h = 2166136261 >>> 0; for (const c of String(str)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; }
@@ -17,9 +17,9 @@ export function buildVictims(seed) {
     let name; do { name = pick(r, NAMES[v.sex]); } while (used.has(name) && used.size < 20); used.add(name);
     const age = between(r, v.age);
     out.push({
-      id: `${inc.id}-${k}`, inc: inc.id, arch: v.arch, sex: v.sex, name, age,
+      id: `${inc.id}-${k}`, inc: inc.id, arch: v.arch, sex: v.sex, lang: v.lang || 'ca', ageBand: v.age, name, age,
       who: `${v.sex === 'f' ? (age < 18 ? 'Noia' : 'Dona') : (age < 18 ? 'Noi' : 'Home')} de ${age} anys`,
-      injury: v.injury, desc: v.desc, sayWalk: v.sayWalk || '', sayObey: v.sayObey || '', deadline: v.deadline || 0,
+      injury: v.injury, desc: v.desc, sayWalk: v.sayWalk || '', sayObey: v.sayObey || '', deadline: v.deadline || 0, worsens: !!v.worsens,
       vit: {
         walks: A.walks, breathes: A.breathes, airway: !!A.airway, rr: between(r, A.rr), radial: A.radial,
         crt: between(r, A.crt, .5), obeys: A.obeys, spo2: between(r, A.spo2), hr: between(r, A.hr)
@@ -29,6 +29,7 @@ export function buildVictims(seed) {
   return out;
 }
 export const deteriorate = v => ({ ...v.vit, ...DETERIORATED });
+export const worsen = v => ({ ...v.vit, ...WORSENED });
 
 /* ---------- START ---------- */
 // Passos: walk (camina?), breath (mira, escolta, sent + FR), airway (obre la via aèria), pulse (pols radial),

@@ -13,3 +13,24 @@
 - Rendiment no mesurat en un portàtil real del centre (la prova es va fer amb el navegador en segon pla).
 - Perspectiva: a 1920×1080 els terrats propers tapen part del carrer; valorar càmera ortogràfica a l'F2.
 - Pas de vianants: es veuen com a línies, no com a ratlles.
+
+# Tasques · F2 (17-12-2026)
+- [x] T09 Selector d'avatar TES noia / TES noi i avatar 3D amb l'uniforme (`js/world/avatar.js`)
+- [x] T10 Mode a peu: baixar/pujar (F), caminar, primer contacte a peu, llitera amb l'ambulància a prop
+- [x] T11 Trucades del CECOS i notificacions del CECAT i del PMA (`js/notify.js`)
+- [x] T12 Rèpliques: runa, carrer tallat, GPS que recalcula, avisos 5 i 6
+- [x] T13 Retriatge dels grocs que empitjoren al PMA (puntuació i informe)
+- [x] T14 Terminologia SEM: unitat SVB Glòries 1, PMA, Àrea Sanitària, zones del PMA; livery Battenberg verd fluorescent
+- [ ] T15 Geometria real d'OpenStreetMap (Diagonal, Gran Via, Glòries)
+- [ ] T16 Tasques secundàries: senyalitzar una fuga de gas, informar el CECAT d'un edifici en ruïna
+- [ ] T17 Validar l'uniforme del SEM amb el professor (`UNIFORM` a `data/scenario.js`)
+
+# Tasques · F3 art i so (17-12-2026, avançada a petició del professor)
+- [x] T18 Eines: Blender 4.5 LTS, Blender MCP (registrat a Claude Code), MPFB 2 + MakeHuman CC0, Piper TTS amb veus ca/es
+- [x] T19 Textures PBR (Poly Haven, CC0) i cel HDR; comprimides (3,3 MB)
+- [x] T20 Personatges GLB (TES noia/noi amb uniforme, 6 víctimes, bomber) amb walk/idle; vianants a les voreres
+- [x] T21 Ambulància del SEM a Blender (Battenberg verd fluorescent, pont de llums animat)
+- [x] T22 68 frases amb veu (CECOS, CECAT, PMA, company/a, TES, víctimes en català i castellà) amb filtre de ràdio i cua
+- [x] T23 Ambient de ciutat i música per capes (conducció, urgència, box)
+- [ ] T24 Vídeo d'introducció (lemo-opuscar / HyperFrames)
+- [ ] T25 Comprimir els GLB (meshopt) i mesurar rendiment en un portàtil del centre

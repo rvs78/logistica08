@@ -2,12 +2,14 @@
 import { P, COLS, ROWS, RED_ZONE, HOSPITAL } from '../../data/scenario.js';
 
 const key = (i, j) => `${i},${j}`;
-export function buildGraph() {
+/** @param {Array} cuts trams tallats per les rèpliques: [[i,j],[i,j]] */
+export function buildGraph(cuts = []) {
   const nodes = new Map(), adj = new Map();
   const addN = (k, x, z) => { nodes.set(k, { k, x, z }); adj.set(k, []); };
   for (let i = 0; i <= COLS; i++) for (let j = 0; j <= ROWS; j++) addN(key(i, j), i * P, j * P);
   addN('H', HOSPITAL.door.x, HOSPITAL.door.z);
-  const cut = new Set([key(...RED_ZONE.edge[0]) + '|' + key(...RED_ZONE.edge[1]), key(...RED_ZONE.edge[1]) + '|' + key(...RED_ZONE.edge[0])]);
+  const cut = new Set();
+  [RED_ZONE.edge, ...cuts].forEach(([a, b]) => { cut.add(key(...a) + '|' + key(...b)); cut.add(key(...b) + '|' + key(...a)); });
   const link = (a, b) => { if (cut.has(a + '|' + b)) return; const A = nodes.get(a), B = nodes.get(b), d = Math.hypot(A.x - B.x, A.z - B.z); adj.get(a).push([b, d]); adj.get(b).push([a, d]); };
   for (let i = 0; i <= COLS; i++) for (let j = 0; j <= ROWS; j++) { if (i < COLS) link(key(i, j), key(i + 1, j)); if (j < ROWS) link(key(i, j), key(i, j + 1)); }
   for (let j = 0; j <= ROWS; j++) link(key(COLS, j), 'H'); // esplanada oberta de les Glòries

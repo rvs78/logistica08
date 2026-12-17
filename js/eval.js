@@ -31,6 +31,10 @@ export function evaluate(g) {
     notes.push(...ps.notes);
     if (v.triage?.color && v.triage.zone !== COLORS[v.triage.color].zone) notes.push(`Zona: «${ZONES[v.triage.zone] || '—'}»; el color ${COLORS[v.triage.color].n} va a «${ZONES[COLORS[v.triage.color].zone]}».`);
     if (v.triage?.color && v.triage.tag === 'roba') notes.push('La polsera va al canell o al turmell, mai a la roba: es pot perdre durant l\'evacuació (diap. 32).');
+    if (v.needsRetriage) {
+      if (!v.retriage) notes.push('Ha empitjorat al PMA i no li has fet el retriatge (el triatge és continu i dinàmic, diap. 27).');
+      else { const rr = startRef(v.retriage.vitAt).color; if (rr !== v.retriage.color) notes.push(`Retriatge: ${COLORS[v.retriage.color].n.toUpperCase()} quan ara era ${COLORS[rr].n.toUpperCase()}. ${startRef(v.retriage.vitAt).why}`); }
+    }
     if (onTime === false) notes.push(v.deliveredAt ? 'Ha arribat a l\'hospital després del seu temps límit.' : 'Víctima vermella que no ha arribat a l\'hospital a temps.');
     return { id: v.id, v, cRef, cGot, ref: ref.color, got: v.triage?.color || null, acc: cs, path: ps, onTime, notes, hosp: cRef === 'carrega' };
   });
@@ -44,7 +48,10 @@ export function evaluate(g) {
   const zoneOk = triaged.filter(v => v.triage.zone === COLORS[v.triage.color].zone).length / den;
   const tagOk = triaged.filter(v => v.triage.tag && v.triage.tag !== 'roba').length / den;
   const reds = rows.filter(r => r.onTime !== null), redOk = reds.length ? mean(reds.map(r => r.onTime ? 1 : 0)) : 0;
-  const res = mean([contactOk, zoneOk, tagOk, redOk]);
+  // Retriatge (F2): només compta si algun pacient ha empitjorat al PMA.
+  const needRe = V.filter(v => v.needsRetriage);
+  const reOk = needRe.length ? needRe.filter(v => v.retriage && v.retriage.color === startRef(v.retriage.vitAt).color).length / needRe.length : null;
+  const res = mean([contactOk, zoneOk, tagOk, redOk, ...(reOk === null ? [] : [reOk])]);
   const attended = V.length ? rows.filter(r => r.cGot).length / V.length : 0;
   const sf = g.safety || {};
   const safety = Math.max(0, 10 - 3 * (sf.redZone || 0) - .5 * (sf.crashes || 0)) / 10 * attended;
@@ -70,7 +77,7 @@ export function evaluate(g) {
     total, grade, qual: qualOf(grade), blocks, rows, matrix,
     stats: { victims: V.length, attended: rows.filter(r => r.cGot).length, triaged: triaged.length, hospNeeded: hosp.length, tAvg: Math.round(tAvg), saved, reds: reds.length,
       under: rows.filter(r => r.acc.kind === 'under').length, over: rows.filter(r => r.acc.kind === 'over').length, correct: rows.filter(r => r.acc.kind === 'ok').length,
-      contactOk: Math.round(100 * contactOk), zoneOk: Math.round(100 * zoneOk), tagOk: Math.round(100 * tagOk), redZone: sf.redZone || 0, crashes: sf.crashes || 0 }
+      contactOk: Math.round(100 * contactOk), retriage: needRe.length ? `${needRe.filter(v => v.retriage).length} / ${needRe.length}` : '—', zoneOk: Math.round(100 * zoneOk), tagOk: Math.round(100 * tagOk), redZone: sf.redZone || 0, crashes: sf.crashes || 0 }
   };
 }
 export { STEP_NAMES, TAGS };
