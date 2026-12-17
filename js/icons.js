@@ -1,5 +1,7 @@
 // Icones Tabler 3.24 (MIT, © Paweł Kuna).
 export const ICONS = {
+"book": "<path d=\"M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0\" /> <path d=\"M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0\" /> <path d=\"M3 6l0 13\" /> <path d=\"M12 6l0 13\" /> <path d=\"M21 6l0 13\" />",
+"timeline": "<path d=\"M4 16l6 -7l5 5l5 -6\" /> <path d=\"M14 14a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M9 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M3 16a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M19 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" />",
 "phone": "<path d=\"M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2\" />",
 "phone-call": "<path d=\"M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2\" /> <path d=\"M15 7a2 2 0 0 1 2 2\" /> <path d=\"M15 3a6 6 0 0 1 6 6\" />",
 "traffic-cone": "<path d=\"M4 20l16 0\" /> <path d=\"M9.4 10l5.2 0\" /> <path d=\"M7.8 15l8.4 0\" /> <path d=\"M6 20l5 -15h2l5 15\" />",

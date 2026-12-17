@@ -40,3 +40,12 @@
 - [x] T27 Motion graphic d'intro (js/intro.js), es pot saltar i respecta reduced motion
 - [x] T28 Pantalla de títol amb menú i «Fitxa del TES»; selecció de TES amb models 3D (js/preview.js)
 - [x] T29 HUD i «Informe del torn» (qualificació S–D) amb el nou sistema (css/game.css)
+
+# Tasques · F4 balanç i informe (18-12-2026)
+- [x] T30 La partida registra el recorregut (un punt cada 2 s), xocs, entrades a la zona vermella, arribada al PMA i parades (`js/play.js`)
+- [x] T31 Línia de temps del torn per víctima: trucada, primer contacte, a bord, PMA, triatge, retriatge, temps límit i parada (`js/debrief.js`, SVG)
+- [x] T32 Mapa del recorregut amb mapa de calor, traça (ambulància / a peu), avisos i incidències (`js/debrief.js`, canvas)
+- [x] T33 Cada error porta la diapositiva de la UD3 i el bloc «Per repassar» les agrupa (`js/eval.js`, `SLIDES`)
+- [x] T34 Informe PDF ampliat: per repassar, línia de temps, mapa i seqüència per víctima (6–7 pàgines)
+- [x] T35 Opció «Lletra d'alta llegibilitat» (Atkinson Hyperlegible) a Opcions
+- [x] T36 Cobrir un vermell que ja ha entrat en parada no compta com a error de primer contacte (prova a `tests/eval.test.mjs`)

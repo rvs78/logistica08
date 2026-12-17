@@ -2,6 +2,8 @@
 import { APP_NAME, ACTIVITY, MODULE, COURSE, GROUP, RA, SCHOOL, AUTHOR } from './config.js';
 import { COLORS, COLOR_KEYS, ZONES, INCIDENTS, TAGS } from '../data/scenario.js';
 import { CONTACT_NAMES, STEP_NAMES, hash } from './triage/start.js';
+import { timeline, rowSummary, drawRouteMap } from './debrief.js';
+import { CANVA } from './config.js';
 
 const NAVY = [30, 39, 66], INK = [43, 49, 66], MUTED = [92, 100, 120], CASE = [169, 80, 42], OK = [31, 122, 74], MID = [138, 90, 0], KO = [179, 38, 30], LINE = [215, 219, 228];
 const TC = { red: [198, 40, 40], yellow: [224, 168, 0], green: [46, 125, 50], black: [27, 27, 27] };
@@ -11,7 +13,7 @@ const dec = n => String(n).replace('.', ',');
 const colorPct = p => p >= 70 ? OK : p >= 40 ? MID : KO;
 const opc = s => { const x = 6 * 3600 + Math.round(s); return `H+${String(Math.floor(x / 3600)).padStart(2, '0')}:${String(Math.floor(x % 3600 / 60)).padStart(2, '0')}`; };
 
-export async function buildReport(s, a, r) {
+export async function buildReport(s, a, r, { K = 1 } = {}) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = 210, H = 297, M = 14, CW = W - 2 * M, g = a.game;
@@ -71,6 +73,51 @@ export async function buildReport(s, a, r) {
   });
   y += 4;
 
+  /* ---- Per repassar (obre la pàgina 2, amb la línia de temps) ---- */
+  doc.addPage(); y = 12; title('Per repassar', 13);
+  if (r.review.length) {
+    para('Diapositives de «UD3 · La resposta» on es treballa cada error d\'aquesta partida (de més a menys errors):', 8.5, MUTED);
+    table([{ h: 'Diapositiva', w: 26 }, { h: 'Què has de repassar', w: CW - 48 }, { h: 'Errors', w: 22 }], r.review.map(x => [{ txt: `diap. ${x.d}`, bold: true, col: CASE }, x.topic, String(x.n)]), { sz: 8.2 });
+    para(`Presentació de la UD3: ${CANVA}`, 8, MUTED);
+  } else para('Cap error en aquesta partida: no hi ha res a repassar.', 9, OK, 'bold');
+
+  /* ---- Línia de temps ---- */
+  title('Línia de temps del torn', 13);
+  const tl = timeline(g, K);
+  para('Cada fila és una víctima, des de la trucada del CECOS fins al triatge. Eix: minuts de joc des de l\'inici del torn. Gris discontinu: esperant atenció · groc: a bord · blau: al PMA esperant el triatge · cercle: color del triatge (amb vora discontínua, retriatge) · rombe: punt de trobada o coberta · ratlla vermella: temps límit d\'un vermell · X: parada.', 7.8, MUTED);
+  if (tl.rows.length) {
+    const LW = 50, px0 = M + LW, pw = CW - LW - 2, RH = 6.4, X = tt => px0 + pw * Math.min(1, Math.max(0, tt) / tl.end);
+    const step = tl.end > 2400 ? 600 : tl.end > 900 ? 300 : 120;
+    need(10 + tl.rows.length * RH); y += 4;
+    const y0 = y;
+    doc.setLineWidth(.15); doc.setDrawColor(...LINE);
+    for (let tt = 0; tt <= tl.end; tt += step) { doc.line(X(tt), y0 - 1.5, X(tt), y0 + tl.rows.length * RH); set(6.8, 'normal', MUTED); doc.text(`${tt / 60} min`, X(tt), y0 - 2.5, { align: 'center' }); }
+    tl.rows.forEach((row, i) => {
+      const yy = y0 + i * RH + RH / 2;
+      set(7.4, 'bold', CASE); doc.text(String(row.n), M, yy + 1); set(7.4, 'normal', INK); doc.text(t(row.who.length > 27 ? row.who.slice(0, 26) + '…' : row.who), M + 4, yy + 1);
+      doc.setLineDashPattern([.8, .8], 0); doc.setDrawColor(150, 156, 170); doc.setLineWidth(.5); doc.line(X(row.called), yy, X(row.contact ?? tl.end), yy); doc.setLineDashPattern([], 0);
+      if (row.loaded != null) { doc.setDrawColor(230, 196, 0); doc.setLineWidth(1.8); doc.line(X(row.loaded), yy, X(row.arrived ?? tl.end), yy); }
+      if (row.arrived != null) { doc.setDrawColor(47, 123, 255); doc.setLineWidth(1.8); doc.line(X(row.arrived), yy, X(row.triage ?? tl.end), yy); }
+      if (row.deadline != null) { doc.setDrawColor(...KO); doc.setLineWidth(.6); doc.line(X(row.deadline), yy - 2.4, X(row.deadline), yy + 2.4); }
+      doc.setLineWidth(.3); doc.setFillColor(...NAVY); doc.circle(X(row.called), yy, .8, 'F');
+      if (row.contact != null && row.decision !== 'carrega') { const cx = X(row.contact); doc.setFillColor(...(row.decision === 'cobreix' ? TC.black : TC.green)); doc.setDrawColor(255, 255, 255); doc.triangle(cx, yy - 1.6, cx + 1.6, yy, cx, yy + 1.6, 'F'); doc.triangle(cx, yy - 1.6, cx - 1.6, yy, cx, yy + 1.6, 'F'); }
+      if (row.triage != null) { doc.setFillColor(...TC[row.color]); doc.setDrawColor(...INK); doc.circle(X(row.triage), yy, 1.5, 'FD'); }
+      if (row.retriage != null) { doc.setFillColor(...TC[row.recolor]); doc.setDrawColor(...INK); doc.setLineDashPattern([.5, .4], 0); doc.circle(X(row.retriage), yy, 1.5, 'FD'); doc.setLineDashPattern([], 0); }
+      if (row.lost != null) { const cx = X(row.lost); doc.setDrawColor(...KO); doc.setLineWidth(.6); doc.line(cx - 1.3, yy - 1.3, cx + 1.3, yy + 1.3); doc.line(cx + 1.3, yy - 1.3, cx - 1.3, yy + 1.3); }
+    });
+    doc.setLineWidth(.2); y = y0 + tl.rows.length * RH + 4;
+    table([{ h: 'Víctima', w: 46 }, { h: 'Seqüència (minuts de joc)', w: CW - 46 }], tl.rows.map(row => [`${row.n} · ${row.who}`, rowSummary(row)]), { sz: 7.2 });
+    if (tl.missing) para(`${tl.missing} víctimes no surten perquè el seu avís no va arribar a entrar.`, 7.8, MUTED);
+  } else para('No has respost cap avís.', 9, MUTED);
+
+  /* ---- Recorregut ---- */
+  const cv = document.createElement('canvas'), ms = drawRouteMap(cv, g, { theme: 'light', width: 1400 });
+  const mh = CW * cv.height / cv.width; need(mh + 34); // el títol no queda sol al final de la pàgina
+  title('Recorregut i mapa de calor', 13);
+  doc.addImage(cv.toDataURL('image/jpeg', .86), 'JPEG', M, y, CW, mh); doc.setDrawColor(...LINE); doc.rect(M, y, CW, mh); y += mh + 4;
+  const km = n => n >= 1000 ? `${dec((n / 1000).toFixed(1))} km` : `${n} m`;
+  para(`Distància: ${km(ms.dist)} (a peu: ${km(ms.foot)}) · xocs: ${ms.crashes} · entrades a la zona vermella: ${ms.red}. Color: on has passat més temps (blau poc, vermell molt). Línia contínua: ambulància; puntejada: a peu. Cercles: avisos (vora verda si totes les víctimes ateses). Creus: xocs (taronja) i entrades a la zona vermella (vermell). Creu blanca sobre verd: PMA de les Glòries.`, 7.8, MUTED);
+
   /* ---- Víctima per víctima ---- */
   doc.addPage(); y = 16; title('Víctima per víctima', 13);
   const incName = id => INCIDENTS.find(i => i.id === id)?.where || '';
@@ -79,7 +126,7 @@ export async function buildReport(s, a, r) {
       const v = row.v, tr = v.triage;
       return [{ txt: `${v.who}\n${incName(v.inc)}\n${v.injury}`, bold: false },
         row.cGot ? CONTACT_NAMES[row.cGot] : 'No atesa',
-        tr ? { txt: `${COLORS[tr.color].n.toUpperCase()} · ${ZONES[tr.zone]}\nPolsera: ${TAGS[tr.tag]}\n${tr.secs} s · passos: ${tr.steps.map(x => STEP_NAMES[x]).join(' > ')}${tr.rrEst != null ? `\nFR comptada: ${tr.rrEst} rpm` : ''}${v.retriage ? `\nRetriatge: ${COLORS[v.retriage.color].n.toUpperCase()}` : (v.needsRetriage ? '\nRetriatge: no fet' : '')}`, col: TC[tr.color], bold: true } : '—',
+        tr ? { txt: `${COLORS[tr.color].n.toUpperCase()} · ${ZONES[tr.zone]}\nPolsera: ${TAGS[tr.tag]}\n${tr.secs} s · passos: ${[...new Set(tr.steps)].map(x => STEP_NAMES[x]).join(' > ')}${tr.rrEst != null ? `\nFR comptada: ${tr.rrEst} rpm` : ''}${v.retriage ? `\nRetriatge: ${COLORS[v.retriage.color].n.toUpperCase()}` : (v.needsRetriage ? '\nRetriatge: no fet' : '')}`, col: TC[tr.color], bold: true } : '—',
         row.hosp ? { txt: COLORS[row.ref].n.toUpperCase(), col: TC[row.ref], bold: true } : CONTACT_NAMES[row.cRef],
         row.notes.length ? row.notes.join('\n') : { txt: 'Tot correcte.', col: OK, bold: true }];
     }), { sz: 7.4 });

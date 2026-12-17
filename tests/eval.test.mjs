@@ -35,3 +35,15 @@ const withRe = (done) => { const g = play(); const v = g.victims.find(x => x.wor
 assert.ok(withRe(false).total < withRe(true).total, 'retriatge');
 assert.equal(withRe(true).total, perfect.total, 'retriatge correcte = partida perfecta');
 console.log('eval.test: retriatge OK');
+// F4: cobrir un vermell que ja ha entrat en parada no és un error de primer contacte; cada error porta diapositiva.
+{
+  const g = play(); const v = g.victims.find(x => startRef(x.vit0).color === 'red' && x.triage);
+  delete v.triage; v.deliveredAt = null; v.lost = true; v.lostAt = 100; v.contact = { decision: 'cobreix', steps: ['walk', 'breath', 'airway'], at: 150 };
+  const r = evaluate(g), row = r.rows.find(x => x.id === v.id);
+  assert.ok(!row.notes.some(n => n.startsWith('Primer contacte')), 'cobrir un mort no és error de contacte');
+  assert.ok(row.notes.some(n => /temps/.test(n)), 'sí que consta que no ha arribat a temps');
+  assert.ok(r.rows.every(x => x.notes.every(n => /\(diap\. [0-9–b i]+\)$/.test(n))), 'totes les observacions porten diapositiva');
+  assert.ok(r.review.length && r.review.every(x => x.topic), 'per repassar amb tema');
+  assert.deepEqual(perfect.review, [], 'partida perfecta: res a repassar');
+  console.log('eval.test: diapositives i vermells en parada OK');
+}

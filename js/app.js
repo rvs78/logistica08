@@ -11,6 +11,7 @@ import { playIntro, mapBackdrop, reducedMotion } from './intro.js';
 import { modelPreview } from './preview.js';
 import { loadModels } from './world/models.js';
 import { buildReport } from './report.js';
+import { timeline, timelineSVG, drawRouteMap } from './debrief.js';
 import { $, $$, esc, ic, dialog, toast } from './ui.js';
 import * as sfx from './audio/sfx.js';
 
@@ -153,9 +154,10 @@ function login() {
 
 /* ---------------- Opcions (abans d'entrar; es desen al navegador) ---------------- */
 const PREFS_KEY = 'rbcn-prefs';
-export const prefs = (() => { try { return { sound: true, reduce: false, quality: 'mid', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { return { sound: true, reduce: false, quality: 'mid' }; } })();
+export const prefs = (() => { try { return { sound: true, reduce: false, easy: false, quality: 'mid', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { return { sound: true, reduce: false, quality: 'mid' }; } })();
 function applyPrefs() {
   document.documentElement.classList.toggle('no-motion', !!prefs.reduce);
+  document.documentElement.classList.toggle('easy', !!prefs.easy);
   sfx.setMuted(!prefs.sound); dispatchEvent(new Event('rbcn-motion'));
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* */ }
 }
@@ -165,11 +167,12 @@ function options() {
     <form class="opts" id="opF">
       <label class="tgl"><input type="checkbox" name="sound" ${prefs.sound ? 'checked' : ''}> <span><b>So i veus</b><small>Ràdio del CECOS i el CECAT, víctimes, sirena, ambient i música.</small></span></label>
       <label class="tgl"><input type="checkbox" name="reduce" ${prefs.reduce ? 'checked' : ''}> <span><b>Redueix el moviment</b><small>Atura la intro, els fons animats, el gir dels personatges i la sacsejada de les rèpliques.</small></span></label>
+      <label class="tgl"><input type="checkbox" name="easy" ${prefs.easy ? 'checked' : ''}> <span><b>Lletra d'alta llegibilitat</b><small>Canvia el text per Atkinson Hyperlegible, pensada per a persones amb baixa visió o dislèxia.</small></span></label>
       <label class="field">Qualitat gràfica del joc <select name="quality"><option value="low">Baixa · portàtils senzills</option><option value="mid">Mitjana</option><option value="high">Alta</option></select></label>
       <div class="row end"><button class="btn cta" data-close>${ic('check')} Fet</button></div>
     </form>`);
   const f = $('#opF', d.el); f.quality.value = prefs.quality;
-  f.onchange = () => { prefs.sound = f.sound.checked; prefs.reduce = f.reduce.checked; prefs.quality = f.quality.value; if (s) s.quality = prefs.quality; applyPrefs(); };
+  f.onchange = () => { prefs.sound = f.sound.checked; prefs.reduce = f.reduce.checked; prefs.easy = f.easy.checked; prefs.quality = f.quality.value; if (s) s.quality = prefs.quality; applyPrefs(); };
   f.onsubmit = e => e.preventDefault();
 }
 
@@ -319,6 +322,7 @@ const chip = k => k ? `<span class="tchip ${k}"><i>${COLORS[k].shape}</i>${COLOR
 function resultScreen() {
   const a = s.attempts[s.attempts.length - 1], g = a.game, r = evaluate(g);
   const incName = id => INCIDENTS.find(i => i.id === id)?.where || '';
+  const tl = timeline(g, FAST ? .1 : 1);
   app.innerHTML = `<section class="result">
     <header class="rhead">
       <div class="grade ${r.grade >= 5 ? 'pass' : 'fail'}"><small>Informe del torn ${a.n}</small><p class="rank"><span class="sr-only">Qualificació </span>${rankOf(r.grade)}</p><span class="nota" aria-hidden="true">Nota</span><b><span class="sr-only">Nota </span>${dec(r.grade)}</b><span>${r.qual}</span><em>${dec(r.total)} / 100 punts</em></div>
@@ -336,33 +340,60 @@ function resultScreen() {
       <section class="card">
         <h2>${ic('target')} Matriu de triatge</h2>
         <p class="muted">Files: color correcte segons START · columnes: el teu color. La diagonal són els encerts; sota la diagonal, infratriatge.</p>
-        <table class="matrix"><thead><tr><th></th>${COLOR_KEYS.map(k => `<th>${chip(k)}</th>`).join('')}</tr></thead>
-        <tbody>${COLOR_KEYS.map(ref => `<tr><th>${chip(ref)}</th>${COLOR_KEYS.map(got => { const n = r.matrix[ref][got]; return `<td class="${n ? (ref === got ? 'hit' : 'miss') : ''}">${n || ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
+        <table class="matrix"><caption class="sr-only">Matriu de triatge: color correcte per files i color assignat per columnes</caption><thead><tr><td></td>${COLOR_KEYS.map(k => `<th scope="col">${chip(k)}</th>`).join('')}</tr></thead>
+        <tbody>${COLOR_KEYS.map(ref => `<tr><th scope="row">${chip(ref)}</th>${COLOR_KEYS.map(got => { const n = r.matrix[ref][got]; return `<td class="${n ? (ref === got ? 'hit' : 'miss') : ''}">${n || ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
         <p class="muted small">Recorda (diap. 32): vermell = crítiques, tractament immediat; groc = greus, tractament precoç; verd = lleus, diferit; negre = mortes.</p>
       </section>
-      <section class="card">
-        <h2>${ic('list-details')} Víctima per víctima</h2>
-        <ol class="vlist">${r.rows.map(row => {
-          const v = row.v, ok = !row.notes.length;
-          return `<li class="${ok ? 'good' : 'bad'}">
-            <header><b>${esc(v.who)}</b><small>${esc(incName(v.inc))} · ${esc(v.injury)}</small></header>
-            <p class="tl">${ic('first-aid-kit')} ${row.cGot ? esc(CONTACT_NAMES[row.cGot]) : 'No atesa'}${v.contact?.at != null ? ` <time>${clockOf(v.contact.at)}</time>` : ''}
-              ${v.deliveredAt ? ` → ${ic('building-hospital')} hospital` : ''}${v.triage ? ` → ${chip(v.triage.color)} <small>${esc(ZONES[v.triage.zone] || '')} · ${v.triage.secs} s</small>` : ''}
-              ${row.hosp ? ` · correcte: ${chip(row.ref)}` : ''}</p>
-            ${ok ? `<p class="okline">${ic('circle-check')} Tot correcte.</p>` : `<ul>${row.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`}
-          </li>`;
-        }).join('')}</ol>
+      <section class="card review">
+        <h2>${ic('book')} Per repassar</h2>
+        ${r.review.length ? `<p class="muted">Diapositives de «UD3 · La resposta» on es treballa cada error d'aquesta partida.</p>
+        <ol class="rvlist">${r.review.map(x => `<li><span class="dnum">diap. ${esc(x.d)}</span><span>${esc(x.topic)}</span><b>${x.n} ${x.n === 1 ? 'error' : 'errors'}</b></li>`).join('')}</ol>`
+        : `<p class="okline">${ic('circle-check')} Cap error: no hi ha res a repassar d'aquesta partida.</p>`}
+        <a class="btn ghost sm" href="${CANVA}" target="_blank" rel="noopener">${ic('presentation')} Obre la UD3 al Canva<span class="sr-only"> (s'obre en una pestanya nova)</span></a>
       </section>
     </div>
+    <section class="card tlcard">
+      <h2>${ic('timeline')} Línia de temps del torn</h2>
+      <p class="muted">Cada fila és una víctima, des de la trucada del CECOS fins al triatge. Temps en minuts de joc des de l'inici del torn.</p>
+      <div class="tlwrap">${tl.rows.length ? timelineSVG(tl) : '<p class="muted">No has respost cap avís.</p>'}</div>
+      <ul class="tllegend" aria-hidden="true"><li><i class="lg-wait"></i>Esperant atenció</li><li><i class="lg-ride"></i>A bord de l'ambulància</li><li><i class="lg-pma"></i>Al PMA, esperant el triatge</li><li><i class="lg-tri"></i>Triatge (color assignat)</li><li><i class="lg-dec"></i>Enviada al punt de trobada</li><li><i class="lg-dec cov"></i>Coberta (morta)</li><li><i class="lg-dl"></i>Temps límit d'un vermell</li><li><i class="lg-lost">✕</i>Parada</li></ul>
+      ${tl.missing ? `<p class="muted small">${tl.missing} ${tl.missing === 1 ? 'víctima no surt' : 'víctimes no surten'} perquè el seu avís no va arribar a entrar.</p>` : ''}
+    </section>
+    <section class="card mapcard">
+      <h2>${ic('map-2')} Recorregut</h2>
+      <div class="mapwrap"><canvas id="routeMap" role="img" aria-label=""></canvas>
+        <div class="mapside">
+          <dl class="mapstats" id="mapStats"></dl>
+          <ul class="maplegend" aria-hidden="true"><li><i class="lg-heat"></i>On has passat més temps (blau → vermell)</li><li><i class="lg-route"></i>Ambulància</li><li><i class="lg-foot"></i>A peu</li><li><i class="lg-inc"></i>Avís (número)</li><li><i class="lg-x"></i>Xoc · <i class="lg-xr"></i>entrada a zona vermella</li><li><i class="lg-red"></i>Zona vermella (Bombers)</li></ul>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>${ic('list-details')} Víctima per víctima</h2>
+      <ol class="vlist">${r.rows.map(row => {
+        const v = row.v, ok = !row.notes.length;
+        return `<li class="${ok ? 'good' : 'bad'}">
+          <header><b>${esc(v.who)}</b><small>${esc(incName(v.inc))} · ${esc(v.injury)}</small></header>
+          <p class="tl">${ic('first-aid-kit')} ${row.cGot ? esc(CONTACT_NAMES[row.cGot]) : 'No atesa'}${v.contact?.at != null ? ` <time>${clockOf(v.contact.at)}</time>` : ''}
+            ${v.deliveredAt ? ` → ${ic('building-hospital')} hospital${v.arrivedAt != null ? ` <time>${clockOf(v.arrivedAt)}</time>` : ''}` : ''}${v.triage ? ` → ${chip(v.triage.color)} <small>${esc(ZONES[v.triage.zone] || '')} · ${v.triage.secs} s</small>` : ''}
+            ${row.hosp ? ` · correcte: ${chip(row.ref)}` : ''}</p>
+          ${ok ? `<p class="okline">${ic('circle-check')} Tot correcte.</p>` : `<ul>${row.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`}
+        </li>`;
+      }).join('')}</ol>
+    </section>
     <div class="row end ractions">
       <button class="btn ghost" data-top>${ic('chevron-right')} Torna a dalt</button>
     </div>
   </section>`;
+  const ms = drawRouteMap($('#routeMap'), g, { theme: 'dark', width: 1100 });
+  const km = n => n >= 1000 ? `${dec((n / 1000).toFixed(1))} km` : `${n} m`;
+  $('#mapStats').innerHTML = [['Distància recorreguda', km(ms.dist)], ['A peu', km(ms.foot)], ['Xocs', String(ms.crashes)], ['Entrades a zona vermella', String(ms.red)]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('#routeMap').setAttribute('aria-label', `Mapa del recorregut: ${km(ms.dist)} recorreguts, ${km(ms.foot)} a peu, ${ms.crashes} xocs i ${ms.red} entrades a la zona vermella. Avisos atesos: ${(g.announced || []).length}.`);
   $('#bAgain').onclick = () => { s.game = null; go('brief'); };
   $('[data-top]').onclick = () => { scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); $('#bPdf').focus({ preventScroll: true }); };
   $('#bPdf').onclick = async () => {
     const b = $('#bPdf'); b.disabled = true;
-    try { await buildReport(s, a, r); toast(`${ic('check')} Informe descarregat. Lliura'l a Classroom.`); }
+    try { await buildReport(s, a, r, { K: FAST ? .1 : 1 }); toast(`${ic('check')} Informe descarregat. Lliura'l a Classroom.`); }
     catch (e) { console.error(e); toast(`${ic('alert-triangle')} No s'ha pogut generar l'informe.`, 'warn'); }
     b.disabled = false;
   };

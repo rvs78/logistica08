@@ -123,12 +123,15 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
   }
 
   /* ---------- Regles (cada fotograma) ---------- */
-  game.car.onCrash = () => { g.safety.crashes++; sfx.crash(); game.shake(.4); };
+  const mark = k => { (g.marks ||= []).push({ k, x: Math.round(game.pos.x), z: Math.round(game.pos.z), t: Math.round(g.t) }); };
+  game.car.onCrash = () => { g.safety.crashes++; mark('crash'); sfx.crash(); game.shake(.4); };
   game.onTick((dt) => {
     g.t += dt;
     const car = game.car, foot = game.mode === 'foot', me = game.pos;
     g.car = { x: car.x, z: car.z, heading: car.h }; g.mode = game.mode;
     if (foot) g.foot = { x: game.walker.x, z: game.walker.z, h: game.walker.h };
+    // Recorregut per al balanç (F4): un punt cada 2 s, [x, z, 0 = ambulància | 1 = a peu].
+    if (g.t - (g.trailT ?? -9) >= 2) { g.trailT = g.t; const tr = (g.trail ||= []); if (tr.length < 4000) tr.push([Math.round(me.x), Math.round(me.z), foot ? 1 : 0]); }
     // Trucades del CECOS
     INCIDENTS.forEach(i => { if (i.at != null && !g.called.includes(i.id) && g.t >= i.at * K) callIncident(i.id); });
     // Rèpliques (CECAT): sacsejada, runa que talla un carrer, GPS que recalcula i, de vegades, un avís nou.
@@ -144,7 +147,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
       if (!v.deadline || v.deliveredAt || v.status === 'cobreix' || v.status === 'trobada') return;
       const dl = v.deadline * K;
       if (!v.warned && g.t > dl - 120 * K) { v.warned = true; radio('CECOS', `${UNIT}: una víctima de ${incOf(v.inc).where} (avís ${incNum(v.inc)}) empitjora. Si no arriba aviat al PMA, no se'n sortirà.`, { spoken: FIXED.worse(incNum(v.inc)) }); }
-      if (!v.lost && g.t > dl) { v.lost = true; v.vit = deteriorate(v); const ob = v.status === 'onboard'; radio('CECOS', `${ob ? 'La víctima que porteu a bord' : `Una víctima de ${incOf(v.inc).where} (avís ${incNum(v.inc)})`} ha entrat en parada.`, { spoken: ob ? FIXED.arrestOnboard : FIXED.arrest(incNum(v.inc)) }); }
+      if (!v.lost && g.t > dl) { v.lost = true; v.lostAt = Math.round(g.t); v.vit = deteriorate(v); const ob = v.status === 'onboard'; radio('CECOS', `${ob ? 'La víctima que porteu a bord' : `Una víctima de ${incOf(v.inc).where} (avís ${incNum(v.inc)})`} ha entrat en parada.`, { spoken: ob ? FIXED.arrestOnboard : FIXED.arrest(incNum(v.inc)) }); }
     });
     // Empitjorament al PMA (retriatge dels grocs)
     g.victims.forEach(v => {
@@ -154,7 +157,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     });
     // Zona vermella (amb l'ambulància o a peu)
     const nowRed = me.x > RED_ZONE.x0 && me.x < RED_ZONE.x1 && me.z > RED_ZONE.z0 - 2 && me.z < RED_ZONE.z1 + 2;
-    if (nowRed && !inRed) { g.safety.redZone++; radio(...RADIO.redZone); sfx.bad(); }
+    if (nowRed && !inRed) { g.safety.redZone++; mark('red'); radio(...RADIO.redZone); sfx.bad(); }
     inRed = nowRed;
     // Proximitat i indicacions
     let p = null;
@@ -292,7 +295,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     if (busy) return;
     const list = onboard(); if (!list.length) return;
     busy = true; game.lock(true);
-    list.forEach(v => { v.status = 'hospital'; v.deliveredAt = v.deliveredAt || Math.round(g.t / K); });
+    list.forEach(v => { v.status = 'hospital'; v.deliveredAt = v.deliveredAt || Math.round(g.t / K); v.arrivedAt ??= Math.round(g.t); });
     radio(...RADIO.hospital);
     sfx.siren(false); game.setSiren(false); g.siren = false; $('#bSiren', host).setAttribute('aria-pressed', 'false');
     sfx.setMusic('box');
