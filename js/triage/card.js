@@ -125,7 +125,9 @@ export function openAttend(root, list, { g, clock, onDone, onClose, retriage = f
       $('#atOk', el).onclick = () => {
         const secs = Math.round((performance.now() - st.t0) / 1000);
         v[retriage ? 'retriage' : 'triage'] = { color: st.color, zone: COLORS[st.color].zone, tag: st.tag, man: st.man.slice(), airway: st.airway, hint: st.hint, steps: [], secs, vitAt: { ...vit }, at: Math.round(g.t) };
-        sfx.ok(); toast(`${ic('check')} ${esc(v.who)}: ${COLORS[st.color].n.toUpperCase()} → ${esc(ZONES[COLORS[st.color].zone])}`);
+        sfx.ok();
+        // El lliurament del PMA ja resumeix els colors. Un avís aquí taparia la fitxa següent o el botó de retorn.
+        if (!hospital) toast(`${ic('check')} ${esc(v.who)}: ${COLORS[st.color].n.toUpperCase()} → ${esc(ZONES[COLORS[st.color].zone])}`);
         onDone(v); idx++; next();
       };
       setTimeout(() => $('#atColor .tc', el)?.focus({ preventScroll: true }), 60);

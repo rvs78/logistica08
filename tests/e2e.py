@@ -31,6 +31,16 @@ def run(size):
         pg.on('pageerror', lambda e: (print(e, flush=True), errs.append(str(e))))
         pg.goto(URL); pg.wait_for_timeout(500)
         pg.screenshot(path=f'{OUT}/{size}-1-entrada.png')
+        def check_delivery(count):
+            pg.wait_for_selector('.deliv')
+            rows = pg.locator('.deliv li')
+            assert rows.count() == count
+            # En pantalles baixes els avisos duplicats tapaven el botó de retorn al carrer.
+            notices = pg.locator('#toasts').inner_text()
+            for name in rows.locator('b').all_inner_texts():
+                assert name not in notices
+            pg.screenshot(path=f'{OUT}/{size}-5b-lliurament-{count}.png')
+
         def login():
             pg.fill('input[name=name]', 'Prova Alumna Test')
             pg.fill('input[name=email]', 'alum.prova@isvh.cat')
@@ -110,7 +120,7 @@ def run(size):
         pg.wait_for_selector('.attend[data-stage=hospital] #atColor')
         pg.screenshot(path=f'{OUT}/{size}-5-box.png')
         pg.click('.tc.red'); pg.click('[data-t=canell]'); pg.click('#atOk')
-        pg.wait_for_selector('.deliv')
+        check_delivery(1)
         pg.click('.dlg-body [data-close]')
         pg.wait_for_function("() => __rbcn.g.victims[1].status === 'done' && !__rbcn.g.target")
         if w == 1366:
@@ -145,8 +155,7 @@ def run(size):
                     login()
                     pg.wait_for_selector('.attend[data-stage=hospital] #atColor')
                     assert pg.evaluate("() => __rbcn.g.victims[2].triage.color === 'yellow' && !__rbcn.g.victims[3].triage")
-            pg.wait_for_selector('.deliv')
-            assert pg.locator('.deliv li').count() == 2
+            check_delivery(2)
             assert pg.evaluate("() => __rbcn.g.victims[3].triage.man.includes('bleed') && __rbcn.g.victims[4].status === 'scene'")
             pg.click('.dlg-body [data-close]')
             pg.wait_for_function("() => __rbcn.g.auto === 'facana' && !__rbcn.g.target")
