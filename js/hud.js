@@ -30,11 +30,7 @@ export function minimap(canvas) {
     b.save(); b.beginPath(); b.rect(X(RED_ZONE.x0), Z(RED_ZONE.z0 - 4), (RED_ZONE.x1 - RED_ZONE.x0) * sc, (RED_ZONE.z1 - RED_ZONE.z0 + 8) * sc); b.clip();
     b.strokeStyle = '#e53935'; b.lineWidth = 2 * sc * 3; for (let k = -40; k < 200; k += 8) { b.beginPath(); b.moveTo(X(RED_ZONE.x0 + k * 1), Z(RED_ZONE.z0 - 10)); b.lineTo(X(RED_ZONE.x0 + k + 30), Z(RED_ZONE.z1 + 10)); b.stroke(); }
     b.restore();
-    // Noms de carrer
-    b.fillStyle = 'rgba(255,255,255,.55)'; b.font = `${Math.max(8, 9 * sc * 3.2)}px DM Sans, sans-serif`; b.textAlign = 'center';
-    VSTREETS.forEach((n, i) => { if (i % 2 === 0) return; b.save(); b.translate(X(i * P), Z(-8)); b.fillText(n, 0, 0); b.restore(); }); // una de cada dues, perquè no se solapin
-    b.textAlign = 'left';
-    HSTREETS.forEach((n, j) => { if (j % 1 === 0) b.fillText(n, X(-10) + 2, Z(j * P) - 2); });
+    // Sense noms de carrer: el minimapa gira amb la marxa i quedarien del revés.
     // Hospital
     b.fillStyle = '#2e7d32'; b.beginPath(); b.arc(X(HOSPITAL.x), Z(HOSPITAL.z), 9 * sc * 3, 0, 7); b.fill();
     b.fillStyle = '#fff'; b.fillRect(X(HOSPITAL.x) - 2 * sc * 3, Z(HOSPITAL.z) - 6 * sc * 3, 4 * sc * 3, 12 * sc * 3); b.fillRect(X(HOSPITAL.x) - 6 * sc * 3, Z(HOSPITAL.z) - 2 * sc * 3, 12 * sc * 3, 4 * sc * 3);

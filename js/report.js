@@ -13,7 +13,7 @@ const dec = n => String(n).replace('.', ',');
 const colorPct = p => p >= 70 ? OK : p >= 40 ? MID : KO;
 const opc = s => { const x = 6 * 3600 + Math.round(s); return `H+${String(Math.floor(x / 3600)).padStart(2, '0')}:${String(Math.floor(x % 3600 / 60)).padStart(2, '0')}`; };
 
-export async function buildReport(s, a, r, { K = 1 } = {}) {
+export async function buildReport(s, a, r, { K = 1, save = true } = {}) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = 210, H = 297, M = 14, CW = W - 2 * M, g = a.game;
@@ -74,7 +74,17 @@ export async function buildReport(s, a, r, { K = 1 } = {}) {
   y += 4;
 
   /* ---- Per repassar (obre la pàgina 2, amb la línia de temps) ---- */
-  doc.addPage(); y = 12; title('Per repassar', 13);
+  doc.addPage(); y = 12; title('Què has de millorar', 13);
+  if (r.improve?.length) r.improve.forEach((x, i) => para(`${i + 1}. ${x.txt} (diap. ${x.d})`, 9, INK));
+  else para('Res a destacar: torn excel·lent.', 9, OK, 'bold');
+  if (r.strengths?.length) { y += 1; para(`Punts forts: ${r.strengths.join(' · ')}`, 8.6, OK, 'bold'); }
+  if (r.errs) {
+    const E = r.errs, L = [['Infratriatges', E.under], ['Sobretriatges', E.over], ['Maniobres mal triades', E.maneuver], ['RCP en una catàstrofe', E.rcp], ['Primer contacte', E.contact], ['Vermells fora de temps', E.late], ['No ateses', E.unattended], ['Retriatges', E.retriage], ['Polsera a la roba', E.tag], ['Triatges > 60 s', E.slow], ['Zona vermella', E.redZone], ['Xocs', E.crashes], ['Pistes', E.hint]];
+    y += 2; need(22); set(8.5, 'bold', NAVY); doc.text('Errors del torn', M, y); y += 2;
+    const cw4 = CW / 4; L.forEach((x, i) => { const xx = M + (i % 4) * cw4, yy = y + Math.floor(i / 4) * 7.5; doc.setFillColor(...(x[1] ? [251, 229, 227] : [227, 243, 234])); doc.rect(xx, yy, cw4 - 2, 6.5, 'F'); set(7.6, 'bold', x[1] ? KO : OK); doc.text(String(x[1]), xx + 2, yy + 4.5); set(7.4, 'normal', INK); doc.text(t(x[0]), xx + 8, yy + 4.5); });
+    y += Math.ceil(L.length / 4) * 7.5 + 2;
+  }
+  title('Per repassar', 13);
   if (r.review.length) {
     para('Diapositives de «UD3 · La resposta» on es treballa cada error d\'aquesta partida (de més a menys errors):', 8.5, MUTED);
     table([{ h: 'Diapositiva', w: 26 }, { h: 'Què has de repassar', w: CW - 48 }, { h: 'Errors', w: 22 }], r.review.map(x => [{ txt: `diap. ${x.d}`, bold: true, col: CASE }, x.topic, String(x.n)]), { sz: 8.2 });
@@ -140,6 +150,7 @@ export async function buildReport(s, a, r, { K = 1 } = {}) {
   need(40); title('Valoració del professor', 11.5); doc.setDrawColor(...LINE); doc.roundedRect(M, y, CW, 30, 2, 2); set(8, 'normal', MUTED); doc.text(t(`Nota final: ______      Signatura: ${AUTHOR}`), M + 3, y + 26); y += 34;
   foot();
   const safe = s.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_');
-  doc.save(`Logistica_UD3_Replica_BCN_${safe}_p${a.n}.pdf`);
+  doc.__name = `Logistica_UD3_Replica_BCN_${safe}_p${a.n}.pdf`;
+  if (save) doc.save(doc.__name);
   return doc;
 }

@@ -51,16 +51,17 @@ export class Walker {
   place(x, z, h) { this.x = x; this.z = z; this.h = h; this.mesh.position.set(x, 0, z); this.mesh.rotation.y = h; }
   step(dt) {
     const I = this.input;
-    let dx = (I.right ? 1 : 0) - (I.left ? 1 : 0), dz = (I.down ? 1 : 0) - (I.up ? 1 : 0); // a peu: direccions de pantalla (nord amunt)
-    const n = Math.hypot(dx, dz);
-    const sp = I.run ? 6.2 : 3.6;
+    // A peu, controls relatius al TES (la càmera va darrere): A/D giren, W endavant, S enrere.
+    this.h += ((I.left ? 1 : 0) - (I.right ? 1 : 0)) * 2.6 * dt;
+    const fwd = (I.up ? 1 : 0) - (I.down ? .55 : 0), n = Math.abs(fwd);
+    const sp = (I.run ? 6.2 : 3.6) * fwd;
     if (n) {
-      dx /= n; dz /= n;
+      const dx = Math.sin(this.h), dz = Math.cos(this.h);
       const nx = this.x + dx * sp * dt, nz = this.z + dz * sp * dt;
       if (!isBlocked(this.col, nx, nz, this.r)) { this.x = nx; this.z = nz; }
       else if (!isBlocked(this.col, nx, this.z, this.r)) this.x = nx;
       else if (!isBlocked(this.col, this.x, nz, this.r)) this.z = nz;
-      this.h = Math.atan2(dx, dz); this.v = sp; this.phase += dt * sp * 2.6;
+      this.v = Math.abs(sp); this.phase += dt * Math.abs(sp) * 2.6;
     } else { this.v = 0; this.phase *= .8; }
     const sw = Math.sin(this.phase) * (n ? .6 : 0);
     const { legs, arms } = this.mesh.userData;

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildCity } from './city.js';
 import { makeMaterials } from './materials.js';
 import { instance } from './models.js';
-import { ambulanceMesh, Car } from './car.js';
+import { ambulanceMesh, Car, isBlocked } from './car.js';
 import { avatarMesh, Walker } from './avatar.js';
 import { HOSPITAL, P, COLS, ROWS } from '../../data/scenario.js';
 
@@ -46,8 +46,8 @@ export function createGame(host, { seed, quality = 'mid', pos, reduced = false, 
     const dark = new THREE.MeshStandardMaterial({ color: '#1c1f24', roughness: .8 }), trim = new THREE.MeshStandardMaterial({ color: '#2b3038', roughness: .6 });
     const dash = new THREE.Mesh(new THREE.BoxGeometry(2.3, .5, .7), dark); dash.position.set(0, 1.25, 1.05); cab.add(dash);
     const hood = new THREE.Mesh(new THREE.BoxGeometry(2.3, .06, .5), trim); hood.position.set(0, 1.52, 1.25); hood.rotation.x = -.25; cab.add(hood);
-    const wheel = new THREE.Mesh(new THREE.TorusGeometry(.2, .03, 8, 24), trim); wheel.position.set(-.45, 1.5, .72); wheel.rotation.x = -1.05; cab.add(wheel); cab.userData.wheel = wheel;
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(.34, .2), new THREE.MeshBasicMaterial({ color: '#2f7bff' })); scr.position.set(.15, 1.56, .86); scr.rotation.x = -.5; cab.add(scr);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(.2, .03, 8, 24), trim); wheel.position.set(.45, 1.58, .62); wheel.rotation.x = -1.15; cab.add(wheel); cab.userData.wheel = wheel; // volant a l'esquerra
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(.34, .2), new THREE.MeshBasicMaterial({ color: '#2f7bff' })); scr.position.set(-.15, 1.56, .86); scr.rotation.x = -.5; cab.add(scr);
     for (const sx of [-1.12, 1.12]) { const pil = new THREE.Mesh(new THREE.BoxGeometry(.09, 1.2, .09), dark); pil.position.set(sx, 2.05, 1.15); pil.rotation.x = .35; cab.add(pil); }
     const roof = new THREE.Mesh(new THREE.BoxGeometry(2.3, .08, .5), dark); roof.position.set(0, 2.62, .95); cab.add(roof);
     const mirror = new THREE.Mesh(new THREE.BoxGeometry(.28, .08, .03), dark); mirror.position.set(0, 2.42, 1.0); cab.add(mirror);
@@ -66,7 +66,17 @@ export function createGame(host, { seed, quality = 'mid', pos, reduced = false, 
   let mode = 'car';
   const setMode = (m, at) => {
     mode = m; avm.visible = m === 'foot'; setView(view);
-    if (m === 'foot') { const p = at || { x: car.x + Math.cos(car.h) * 2.6, z: car.z - Math.sin(car.h) * 2.6, h: car.h }; walker.place(p.x, p.z, p.h); }
+    if (m === 'foot') {
+      let p = at;
+      if (!p) { // primer pel costat del conductor; si està ocupat, al voltant de l'ambulància
+        for (const [a, d] of [[1, 2.8], [-1, 2.8], [1, 4.2], [-1, 4.2], [0, -4.6], [0, 5], [1, 6], [-1, 6]]) {
+          const px = a ? car.x + Math.cos(car.h) * d * a : car.x + Math.sin(car.h) * d, pz = a ? car.z - Math.sin(car.h) * d * a : car.z + Math.cos(car.h) * d;
+          if (!isBlocked(city.colliders, px, pz, .5)) { p = { x: px, z: pz, h: car.h }; break; }
+        }
+        p = p || { x: car.x + Math.cos(car.h) * 2.6, z: car.z - Math.sin(car.h) * 2.6, h: car.h };
+      }
+      walker.place(p.x, p.z, p.h);
+    }
     car.v = 0;
   };
   setMode(onFoot ? 'foot' : 'car', onFoot);
@@ -88,6 +98,7 @@ export function createGame(host, { seed, quality = 'mid', pos, reduced = false, 
 
   let raf = 0, last = performance.now(), paused = false, locked = false, shake = 0, t = 0, siren = false, zoom = 1;
   const tick = [];
+  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), camCol = { blocks: city.colliders.blocks, circles: [] }; // la càmera només evita els edificis
   const camPos = new THREE.Vector3(car.x - Math.sin(car.h) * 12, 5, car.z - Math.cos(car.h) * 12), look = new THREE.Vector3(car.x, 1.5, car.z);
   function resize() { const w = host.clientWidth || 1, h = host.clientHeight || 1; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   const ro = new ResizeObserver(resize); ro.observe(host); resize();
@@ -110,19 +121,23 @@ export function createGame(host, { seed, quality = 'mid', pos, reduced = false, 
     const foot = mode === 'foot', fo = foot ? walker : car;
     const fx = Math.sin(fo.h), fz = Math.cos(fo.h), sp = foot ? 0 : Math.abs(car.v);
     if (!foot && view === 'cab') {
-      camPos.set(car.x + fx * .35 - fz * .45, 1.9, car.z + fz * .35 + fx * .45);
-      look.set(car.x + fx * 30 - fz * .45, .2, car.z + fz * 30 + fx * .45);
+      camPos.set(car.x + fx * .3 + fz * .45, 1.95, car.z + fz * .3 - fx * .45);
+      look.set(car.x + fx * 30 + fz * .45, .3, car.z + fz * 30 - fx * .45);
       if (cab.userData.wheel) cab.userData.wheel.rotation.z = ((car.input.left ? 1 : 0) - (car.input.right ? 1 : 0)) * .6;
     } else {
-      const back = (foot ? 5.5 : 11 + sp * .28) * zoom, up = (foot ? 3.2 : 4.6 + sp * .06) * zoom, dir = foot ? 1 : Math.sign(car.v || 1) >= 0 ? 1 : 1;
-      camPos.lerp(new THREE.Vector3(fo.x - fx * back * dir, up, fo.z - fz * back * dir), foot ? .12 : .09);
-      look.lerp(new THREE.Vector3(fo.x + fx * (foot ? 3 : 6), foot ? 1.4 : 1.8, fo.z + fz * (foot ? 3 : 6)), .18);
+      let back = (foot ? 5.5 : 11 + sp * .28) * zoom; const up = (foot ? 3.2 : 6 + sp * .06) * zoom;
+      // La càmera no entra dins els edificis: s'acosta al vehicle si el camí fins a la posició ideal topa amb una illa.
+      for (let k = 1; k <= 8; k++) { const d = back * k / 8; if (isBlocked(camCol, fo.x - fx * d, fo.z - fz * d, .9)) { back = Math.max(foot ? 2 : 4, d - 1.5); break; } }
+      camPos.lerp(tmpA.set(fo.x - fx * back, up, fo.z - fz * back), foot ? .12 : .09);
+      look.lerp(tmpB.set(fo.x + fx * (foot ? 3 : 12), foot ? 1.4 : 1.2, fo.z + fz * (foot ? 3 : 12)), .18);
     }
     camera.position.copy(camPos);
     if (shake > 0 && !reduced) { camera.position.x += (Math.random() - .5) * shake * .6; camera.position.y += (Math.random() - .5) * shake * .4; camera.position.z += (Math.random() - .5) * shake * .6; shake = Math.max(0, shake - dt); }
     camera.lookAt(look);
     sun.position.set(fo.x - 80, 160, fo.z - 60); sun.target.position.set(fo.x, 0, fo.z);
     city.anim.forEach(f => f(t));
+    // La columna de l'avís només es veu de lluny (de prop tapa la pantalla).
+    for (const id in city.incidents) { const o = city.incidents[id]; if (o.beacon && !o.done) o.beacon.visible = (o.beacon.getWorldPosition(tmpB).x - camPos.x) ** 2 + (tmpB.z - camPos.z) ** 2 > 30 ** 2; }
     const [lA, lB] = amb.userData.lights || [], on = siren && Math.sin(t * 14) > 0;
     const setL = (l, lit) => { if (!l) return; l.material.color.set(siren ? (lit ? '#4fc3ff' : '#0b2742') : '#164a78'); if (l.material.emissive) l.material.emissive.set(siren && lit ? '#2a8fff' : '#000000'); };
     setL(lA, on); setL(lB, !on);
@@ -144,7 +159,7 @@ export function createGame(host, { seed, quality = 'mid', pos, reduced = false, 
     setTouch, setZoom(z) { zoom = z; },
     shake(s = 1.2) { shake = s; },
     showIncident(id, b) { const o = city.incidents[id]; if (o) o.grp.visible = b; },
-    setIncidentDone(id) { const o = city.incidents[id]; if (o) { o.beacon.visible = false; o.ring.visible = false; } },
+    setIncidentDone(id) { const o = city.incidents[id]; if (o) { o.done = true; o.beacon.visible = false; o.ring.visible = false; } },
     hideFigure(id, k) { const o = city.incidents[id]; if (o && o.figs[k]) o.figs[k].visible = false; },
     teleport(x, z, h) { setMode('car'); car.x = x; car.z = z; if (h != null) car.h = h; car.v = 0; car.step(0); camPos.set(x - Math.sin(car.h) * 11, 4.6, z - Math.cos(car.h) * 11); look.set(x, 1.8, z); },
     get view() { return view; }, setView, toggleView() { setView(view === 'cab' ? 'chase' : 'cab'); return view; },

@@ -18,7 +18,7 @@ export function buildVictims(seed) {
     const age = between(r, v.age);
     out.push({
       id: `${inc.id}-${k}`, inc: inc.id, arch: v.arch, sex: v.sex, lang: v.lang || 'ca', ageBand: v.age, name, age,
-      who: `${v.sex === 'f' ? (age < 18 ? 'Noia' : 'Dona') : (age < 18 ? 'Noi' : 'Home')} de ${age} anys`,
+      who: `${name}, ${v.sex === 'f' ? (age < 18 ? 'noia' : 'dona') : (age < 18 ? 'noi' : 'home')} de ${age} anys`,
       injury: v.injury, desc: v.desc, sayWalk: v.sayWalk || '', sayObey: v.sayObey || '', deadline: v.deadline || 0, worsens: !!v.worsens, bleed: !!v.bleed,
       vit: {
         walks: A.walks, breathes: A.breathes, airway: !!A.airway, rr: between(r, A.rr), radial: A.radial,
@@ -97,6 +97,7 @@ export const MANEUVERS = {
 export function maneuverRef(v, vit = v.vit) {
   const need = [], ok = new Set();
   if (!vit.breathes && vit.airway) { need.push('airway'); ok.add('pls'); }
+  if (!vit.breathes) ok.add('airway'); // START: abans de dir que és negre cal obrir la via aèria
   if (v.bleed && vit.breathes) need.push('bleed');
   if (vit.breathes && !vit.obeys) need.push('pls');
   need.forEach(n => ok.add(n));

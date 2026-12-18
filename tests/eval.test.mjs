@@ -60,3 +60,25 @@ console.log('eval.test: retriatge OK');
   assert.ok(evaluate(g3).total < r.total, 'la pista compta menys');
   console.log('eval.test: atenció a bord (maniobres, RCP i pista) OK');
 }
+// Balanç: errors per tipus i coses a millorar.
+{
+  const { maneuverRef } = await import('../js/triage/start.js');
+  const ok = evaluate(play((v) => { v.triage.man = maneuverRef(v, v.vit).need; }));
+  assert.deepEqual(ok.improve, [], 'partida perfecta: res a millorar');
+  assert.ok(ok.strengths.length >= 2, 'punts forts');
+  let one = false;
+  const bad = evaluate(play((v, ref) => { v.triage.man = maneuverRef(v, v.vit).need; if (!one && ref.color === 'red') { v.triage.color = 'yellow'; one = true; } }));
+  assert.equal(bad.errs.under, 1); assert.ok(/infratriat/i.test(bad.improve[0].txt), 'l\'infratriatge surt primer');
+  console.log('eval.test: errors i coses a millorar OK');
+}
+// Revisió: un vermell en parada abans del primer contacte s'ha de cobrir; carregar-lo és pitjor.
+{
+  const mk = dec => { const g = play(); const v = g.victims.find(x => startRef(x.vit0).color === 'red' && x.triage);
+    v.lost = true; v.lostAt = 100; v.deliveredAt = null; v.vit = { ...v.vit, walks: false, breathes: false, airway: false, rr: 0, radial: false, crt: 0, obeys: false, hr: 0, spo2: 0 };
+    v.contact = { decision: dec, steps: ['walk', 'breath', 'airway'], at: 150 };
+    if (dec === 'cobreix') delete v.triage; else v.triage = { ...v.triage, color: 'black', zone: 'cadav', man: ['airway'], vitAt: v.vit };
+    return evaluate(g); };
+  const cover = mk('cobreix'), load = mk('carrega');
+  assert.ok(cover.total > load.total, `cobrir (${cover.total}) > carregar (${load.total})`);
+  console.log('eval.test: vermell en parada abans del contacte OK');
+}

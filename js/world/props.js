@@ -335,7 +335,8 @@ function buildLife(scene, { r, quality, colliders, models, batch, pre, circle })
   const sample = (ring, s) => { s = ((s % ring.L) + ring.L) % ring.L; const i = Math.floor(s), f = s - i, j = (i + 1) % ring.L; return [ring.x[i] + (ring.x[j] - ring.x[i]) * f, ring.z[i] + (ring.z[j] - ring.z[i]) * f]; };
   const nRun = lo ? 4 : hi ? 14 : 9;
   // Ombres només del cos i la roba (estalvia crides de dibuix al pas d'ombres).
-  const shadowLite = m => { m.obj.traverse(x => { if (x.isMesh) x.castShadow = !lo && /body|suit|uniform/i.test([].concat(x.material)[0]?.name || ''); }); return m; };
+  // Figurants: només el cos i la roba fan ombra; les celles i les pestanyes (2 draw calls per persona) no es veuen de lluny i s'amaguen.
+  const shadowLite = m => { m.obj.traverse(x => { if (x.isMesh) { x.castShadow = !lo && /body|suit|uniform/i.test([].concat(x.material)[0]?.name || ''); if (/brow|lash/i.test(x.name + ([].concat(x.material)[0]?.name || ''))) x.visible = false; } }); return m; };
   for (let k = 0; k < nRun && rings.length; k++) {
     const m = instance(models, RUN[k % RUN.length]); if (!m) break; shadowLite(m);
     m.obj.rotation.order = 'YXZ'; m.play('walk'); scene.add(m.obj);
@@ -396,7 +397,7 @@ function buildLife(scene, { r, quality, colliders, models, batch, pre, circle })
             if (cand.length) { const g = cand[Math.floor(Math.random() * cand.length)]; p.ring = g; p.s = Math.random() * g.L; }
           }
           o.visible = d2 < FAR2;
-          if (o.visible) { p.m.mixer.timeScale = p.sp / 1.45; p.m.mixer.update(dt); }
+          if (o.visible) { p.m.mixer.timeScale = p.sp / 1.45; if (d2 < 55 ** 2 || (p.tick = (p.tick || 0) + 1) % 3 === 0) p.m.mixer.update(d2 < 55 ** 2 ? dt : dt * 3); } // lluny, l'animació s'actualitza 1 de cada 3 fotogrames
         } else {
           const d2 = (p.x - px) ** 2 + (p.z - pz) ** 2; o.visible = d2 < FAR2;
           if (!o.visible) continue;

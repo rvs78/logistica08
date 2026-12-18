@@ -4,7 +4,7 @@ import { voiceKey, speakable, VOICE_DEFS } from '../../data/voices.js';
 let ctx = null, master = null, sirenNode = null, engine = null, muted = false, voices = true;
 const ensure = () => {
   if (ctx) return ctx;
-  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = .6; master.connect(ctx.destination); } catch { ctx = null; }
+  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = muted ? 0 : .6; master.connect(ctx.destination); } catch { ctx = null; }
   return ctx;
 };
 export const unlock = () => { ensure(); ctx && ctx.state === 'suspended' && ctx.resume(); };
@@ -21,12 +21,13 @@ export function siren(on) {
     o.type = 'square'; f.type = 'lowpass'; f.frequency.value = 1800; g.gain.value = 0;
     o.connect(f); f.connect(g); g.connect(master); o.start();
     const t0 = ctx.currentTime;
-    for (let k = 0; k < 2400; k++) o.frequency.setValueAtTime(k % 2 ? 580 : 435, t0 + k * .5);
+    // Dos tons (435/580 Hz, mig segon cadascun) amb un LFO quadrat: sense límit de durada.
+    o.frequency.value = 507.5; const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.type = 'square'; lfo.frequency.value = 1; lg.gain.value = 72.5; lfo.connect(lg); lg.connect(o.frequency); lfo.start();
     g.gain.linearRampToValueAtTime(.09, t0 + .2);
-    sirenNode = { o, g };
+    sirenNode = { o, g, lfo };
   } else if (!on && sirenNode) {
-    const { o, g } = sirenNode; sirenNode = null;
-    g.gain.cancelScheduledValues(ctx.currentTime); g.gain.linearRampToValueAtTime(0, ctx.currentTime + .25); o.stop(ctx.currentTime + .3);
+    const { o, g, lfo } = sirenNode; sirenNode = null;
+    g.gain.cancelScheduledValues(ctx.currentTime); g.gain.linearRampToValueAtTime(0, ctx.currentTime + .25); o.stop(ctx.currentTime + .3); lfo.stop(ctx.currentTime + .3);
   }
 }
 /** Motor: to greu que puja amb la velocitat. */
@@ -87,17 +88,21 @@ function radioChain(dest) {
   g.gain.value = .9; hp.connect(lp); lp.connect(ws); ws.connect(g); g.connect(dest);
   return hp;
 }
-let queue = Promise.resolve(), speaking = 0, pending = 0;
+let queue = Promise.resolve(), speaking = 0, pending = 0, gen = 0;
+const live = new Set(); // fonts de veu que sonen ara
 /** Reprodueix una frase gravada (o la síntesi del navegador si no n'hi ha). Les de ràdio fan cua. */
 export function speak(text, voice = 'cecos', { radio } = {}) {
   if (muted || !voices || !speakable(text)) return Promise.resolve();
   const def = VOICE_DEFS[voice] || {}, useRadio = radio ?? def.radio;
   const file = manifest && manifest[voiceKey(voice, text)];
+  const my = gen;
   const run = async () => {
+    if (my !== gen) return; // la partida ha acabat: no es diu
     if (!file || !buses()) return fallbackSay(text, voice);
     let buf; try { buf = await bufferOf(file); } catch { return fallbackSay(text, voice); }
     if (muted) return;
-    const src = ctx.createBufferSource(); src.buffer = buf;
+    if (my !== gen) return;
+    const src = ctx.createBufferSource(); src.buffer = buf; live.add(src); src.addEventListener('ended', () => live.delete(src));
     if (useRadio) {
       tone(1400, .07, 'square', .05); // pitet de PTT
       const nz = noiseSrc(buf.duration + .3, .012); nz && nz.connect(radioChain(voiceBus));
@@ -167,11 +172,12 @@ export function setMusic(mode) {
     const mk = (f, type = 'sawtooth') => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; return o; };
     const pad = ctx.createGain(); pad.gain.value = 0; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 2;
     const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = .07; lg.gain.value = 180; lfo.connect(lg); lg.connect(lp.frequency); lfo.start();
-    [55, 82.4, 110.3, 164.8].forEach((f, i) => { const o = mk(f * (1 + (i % 2 ? .004 : -.003))); o.connect(lp); o.start(); });
+    const oscs = [lfo];
+    [55, 82.4, 110.3, 164.8].forEach((f, i) => { const o = mk(f * (1 + (i % 2 ? .004 : -.003))); o.connect(lp); o.start(); oscs.push(o); });
     lp.connect(pad); pad.connect(musicBus);
     const pulse = ctx.createGain(); pulse.gain.value = 0; pulse.connect(musicBus);
     let beatT = 0;
-    music = { pad, pulse, mode: 'off', beat: (bpm, f, vol) => { clearInterval(beatT); if (!bpm) return; beatT = setInterval(() => { if (muted) return; const o = mk(f, 'sine'), g = ctx.createGain(), t = ctx.currentTime; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + .22); o.connect(g); g.connect(pulse); o.start(t); o.stop(t + .25); }, 60000 / bpm); } };
+    music = { pad, pulse, oscs, mode: 'off', beat: (bpm, f, vol) => { clearInterval(beatT); if (!bpm) return; beatT = setInterval(() => { if (muted) return; const o = mk(f, 'sine'), g = ctx.createGain(), t = ctx.currentTime; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + .22); o.connect(g); g.connect(pulse); o.start(t); o.stop(t + .25); }, 60000 / bpm); } };
   }
   if (music.mode === mode) return; music.mode = mode;
   const t = ctx.currentTime;
@@ -179,7 +185,7 @@ export function setMusic(mode) {
   music.pulse.gain.setTargetAtTime(mode === 'off' ? 0 : 1, t, .3);
   music.beat(mode === 'urgent' ? 112 : mode === 'box' ? 66 : 0, mode === 'box' ? 62 : 98, mode === 'box' ? .55 : .3);
 }
-export function stopAmbience() { if (amb) { try { amb.src.stop(); } catch { /* */ } amb.timers.forEach(clearTimeout); amb = null; } if (music) { setMusic('off'); } }
+export function stopAmbience() { if (amb) { try { amb.src.stop(); } catch { /* */ } amb.timers.forEach(clearTimeout); amb = null; } if (music) { setMusic('off'); music.oscs?.forEach(o => { try { o.stop(); } catch { /* */ } }); music = null; } }
 
 /** Veu del navegador (només si falta l'àudio gravat). */
 let voiceList = [];
@@ -197,4 +203,4 @@ function fallbackSay(text, voice) {
 }
 /** Compatibilitat amb l'F1: say(text, {voice}). */
 export function say(text, { voice = 'cecos', radio } = {}) { return speak(text, voice, { radio }); }
-export const stopVoices = () => { try { speechSynthesis.cancel(); } catch { /* */ } };
+export const stopVoices = () => { gen++; live.forEach(s => { try { s.stop(); } catch { /* */ } }); live.clear(); try { speechSynthesis.cancel(); } catch { /* */ } };

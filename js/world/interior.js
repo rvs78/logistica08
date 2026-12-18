@@ -10,14 +10,14 @@ export function createInterior(canvas, { models = null } = {}) {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch { return null; }
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .9;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#0d1118');
   const cam = new THREE.PerspectiveCamera(58, 1, .05, 30);
   const W = 2.0, H = 2.0, L = 3.8; // amplada (x), alçada (y), llargada (z: −z cap a la cabina)
   // Llum: plafons del sostre + reforç blau de les llums d'emergència.
-  scene.add(new THREE.HemisphereLight('#f4f7ff', '#3a3f48', 1.1));
-  const key = new THREE.PointLight('#fff6ea', 9, 6, 1.6); key.position.set(0, H - .15, .2); scene.add(key);
-  const key2 = new THREE.PointLight('#fff6ea', 5, 5, 1.6); key2.position.set(0, H - .15, -1.3); scene.add(key2);
+  scene.add(new THREE.HemisphereLight('#f4f7ff', '#3a3f48', .75));
+  const key = new THREE.PointLight('#fff6ea', 5, 6, 1.6); key.position.set(0, H - .15, .2); scene.add(key);
+  const key2 = new THREE.PointLight('#fff6ea', 3, 5, 1.6); key2.position.set(0, H - .15, -1.3); scene.add(key2);
   const blue = new THREE.PointLight('#2f7bff', 0, 4, 2); blue.position.set(0, H - .2, 1.6); scene.add(blue);
 
   const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, metalness: 0, ...o });

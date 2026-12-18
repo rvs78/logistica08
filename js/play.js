@@ -90,6 +90,8 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
   }
   // Trucades pendents d'una partida desada.
   g.called.filter(id => !g.announced.includes(id)).forEach(callIncident);
+  // Avisos de rèpliques que no van arribar a trucar (p. ex. si es va recarregar la pàgina just després de la rèplica).
+  AFTERSHOCKS.forEach((a, k) => { if (g.shocks?.includes(k) && a.spawn && !g.called.includes(a.spawn)) setTimeout(() => !ended && callIncident(a.spawn), 3000 * K); });
 
   /* ---------- Avisos ---------- */
   const pending = id => g.victims.filter(v => v.inc === id && v.status === 'scene');
@@ -153,7 +155,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     g.victims.forEach(v => {
       if (!v.worsenAt || v.needsRetriage || g.t < v.worsenAt) return;
       v.needsRetriage = true; v.vit = worsen(v);
-      radio('PMA', `${v.who} (box groc) ha canviat: està més confús i no respon bé. Cal retriatge al PMA.`, { spoken: FIXED.retriage }); renderAvisos();
+      radio('PMA', `${v.who} (${COLORS[v.triage.color].n.toLowerCase()}) ha canviat: està més confús i no respon bé. Cal retriatge al PMA.`, { spoken: FIXED.retriage }); renderAvisos();
     });
     // Zona vermella (amb l'ambulància o a peu)
     const nowRed = me.x > RED_ZONE.x0 && me.x < RED_ZONE.x1 && me.z > RED_ZONE.z0 - 2 && me.z < RED_ZONE.z1 + 2;
@@ -247,7 +249,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
       <div class="vcards">${vs.map(v => `
         <article class="vcard" data-v="${v.id}">
           <header><b>${esc(v.who)}</b><small>${esc(v.injury)}</small></header>
-          <p>${esc(v.desc)}</p>
+          <p>${esc(v.lost ? 'No es mou. No sembla que respiri.' : v.desc)}</p>
           <div class="acts">
             <button class="btn sm ghost" data-a="walk">${ic('walk')} Demana-li que camini</button>
             <button class="btn sm ghost" data-a="breath">${ic('lungs')} Mira si respira</button>
@@ -267,7 +269,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
       const obs = $('.obs', card), add = (txt, cls = '') => { obs.insertAdjacentHTML('beforeend', `<li class="${cls}">${txt}</li>`); };
       $$('[data-a]', card).forEach(b => b.onclick = () => {
         const a = b.dataset.a; v.contact.steps.push(a); b.disabled = true;
-        if (a === 'walk') { add(v.vit.walks ? `${ic('walk')} S'aixeca i camina. «${esc(v.sayWalk)}»` : `${ic('hand-stop')} No pot caminar.${v.sayWalk ? ` «${esc(v.sayWalk)}»` : ''}`, v.vit.walks ? 'ok' : ''); if (v.sayWalk) sfx.speak(v.sayWalk, victimVoice(v)); }
+        if (a === 'walk') { add(v.vit.walks ? `${ic('walk')} S'aixeca i camina. «${esc(v.sayWalk)}»` : `${ic('hand-stop')} No pot caminar.${v.sayWalk && !v.lost ? ` «${esc(v.sayWalk)}»` : ''}`, v.vit.walks ? 'ok' : ''); if (v.sayWalk && !v.lost) sfx.speak(v.sayWalk, victimVoice(v)); }
         if (a === 'breath') { if (v.vit.breathes) add(`${ic('lungs')} Respira.`, 'ok'); else { add(`${ic('lungs')} No respira.`, 'ko'); $('[data-a=airway]', card).disabled = false; } }
         if (a === 'airway') add(v.vit.airway ? `${ic('wind')} En obrir la via aèria, comença a respirar.` : `${ic('wind')} Tot i obrir la via aèria, no respira.`, v.vit.airway ? 'ok' : 'ko');
       });
@@ -315,7 +317,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     busy = true; game.lock(true); sfx.setMusic('box');
     openAttend(document.body, vs, {
       g, clock: () => clockOf(g.t), avatar: g.avatar, models,
-      onDone: v => { log('Tu', `${v.who}: ${COLORS[v.triage.color].n.toUpperCase()}. L'enviem a l'Hospital de Campanya.`, { speak: false }); save(); },
+      onDone: v => { log('Tu', v.triage.color === 'black' ? `${v.who}: NEGRE. La cobrim; anirà a l'àrea de cadàvers del PMA.` : `${v.who}: ${COLORS[v.triage.color].n.toUpperCase()}. L'enviem a l'Hospital de Campanya.`, { speak: false }); save(); },
       onClose: () => { sfx.setMusic('drive'); if (then) then(); else { busy = false; game.lock(false); renderAvisos(); save(); } }
     });
   }
@@ -342,7 +344,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
   $('#bEnd', host).onclick = () => askEnd(false);
   function askEnd(auto) {
     if (busy && !auto) return;
-    const left = g.victims.filter(v => ['scene', 'onboard'].includes(v.status)).length + INCIDENTS.filter(i => !isAnn(i.id)).reduce((a, i) => a + i.victims.length, 0);
+    const left = g.victims.filter(v => ['scene', 'onboard'].includes(v.status)).length; // inclou les dels avisos que encara no han entrat
     game.pause(true);
     const d = dialog(auto ? `${ic('circle-check')} Operació completada` : 'Vols acabar l\'operació?', `
       <p>${auto ? 'Has atès tots els avisos assignats pel CECOS.' : left ? `Encara queden <b>${left}</b> víctimes per atendre o traslladar (o avisos per arribar): compten com a no ateses.` : 'Totes les víctimes estan ateses.'}</p>

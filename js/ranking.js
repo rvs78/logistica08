@@ -23,7 +23,7 @@ export function rowOf(s, a, r) {
     key: RANKING_KEY, name: s.name, email: s.email, group: GROUP, n: a.n, at: a.at, grade: r.grade, total: r.total, qual: r.qual,
     blocks: { acc: B.acc, path: B.path, res: B.res, safe: B.safe, time: B.time },
     stats: { attended: `${st.attended}/${st.victims}`, triaged: `${st.triaged}/${st.hospNeeded}`, correct: st.correct, under: st.under, over: st.over, saved: `${st.saved}/${st.reds}`, tAvg: st.tAvg },
-    secs: a.secs, code: verifyCode(s.email, a.at, r.total), version: '6'
+    secs: a.secs, code: verifyCode(s.email, a.at, r.total), version: '7'
   };
 }
 
@@ -39,7 +39,14 @@ export async function submit(row) {
   return (await flush()) ? 'sent' : 'queued';
 }
 /** Reintenta les partides pendents. Retorna true si la safata queda buida. */
-export async function flush() {
+let flushing = null;
+export function flush() {
+  // Un sol enviament alhora: si ja n'hi ha un en marxa, s'espera i es torna a mirar la safata.
+  const run = () => doFlush().finally(() => { flushing = null; });
+  flushing = flushing ? flushing.then(run, run) : run();
+  return flushing;
+}
+async function doFlush() {
   if (!rankingOn()) return false;
   const box = readBox(), keep = [];
   for (const row of box) { try { await post(row); } catch { keep.push(row); } }

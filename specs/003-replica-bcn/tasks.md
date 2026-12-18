@@ -66,3 +66,9 @@
 - [x] T47 El joc envia cada partida en acabar i la deixa a la safata si no hi ha connexió (`js/ranking.js`)
 - [x] T48 «Rànquing de la classe» al menú de títol i al balanç (top 3 amb medalles, «tu» destacat)
 - [ ] T49 El professor crea el full, implementa l'Apps Script i enganxa l'URL a `RANKING_URL` (`tools/sheets/README.md`)
+
+# Tasques · Balanç final i revisió a fons (18-12-2026)
+- [x] T50 Balanç: «Què has de millorar» (ordenat pels punts perduts, amb diapositiva), punts forts, errors per tipus i «Lliura l'informe» (desa el PDF / comparteix-lo); també al PDF
+- [x] T51 Revisió de lògica: vermell en parada abans del contacte (cobrir-lo és el correcte), fitxa coherent si empitjora o entra en parada, obrir la via aèria abans de dir negre, avisos de rèpliques en reprendre, noms a les víctimes, textos del flux nou
+- [x] T52 Revisió UX/a11y: botons de primer contacte llegibles, contrast de l'atenció a bord, botons d'acció sempre visibles, modal inert, focus, mòbil
+- [x] T53 Revisió física/gràfics/àudio: càmera que no entra als edificis i més alta, controls a peu relatius al TES, sortida a peu lliure, 3 cercles de col·lisió de l'ambulància, conductor a l'esquerra, so silenciat de debò, veus i música que no passen a la partida següent, sirena sense límit, teulades de les tendes, figurants més lleugers

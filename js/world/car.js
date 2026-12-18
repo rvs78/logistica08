@@ -50,7 +50,11 @@ export class Car {
     this.input = { up: 0, down: 0, left: 0, right: 0, brake: 0 };
     this.crashes = 0; this._cool = 0; this.onCrash = null;
   }
-  blocked(x, z) { return isBlocked(this.col, x, z, this.r); }
+  /** Tres cercles al llarg de la carrosseria (morro, centre i cua), amb l'orientació actual. */
+  blocked(x, z, h = this.h) {
+    const fx = Math.sin(h) * 1.75, fz = Math.cos(h) * 1.75, r = 1.55;
+    return isBlocked(this.col, x, z, r) || isBlocked(this.col, x + fx, z + fz, r) || isBlocked(this.col, x - fx, z - fz, r);
+  }
   step(dt) {
     const I = this.input, MAX = 19, REV = -6;
     const acc = I.up ? 10 : 0, rev = I.down ? (this.v > .5 ? 22 : 7) : 0;
@@ -60,15 +64,18 @@ export class Car {
     this.v = Math.max(REV, Math.min(MAX, this.v));
     const steer = (I.left ? 1 : 0) - (I.right ? 1 : 0);
     const grip = Math.min(1, Math.abs(this.v) / 5) * (1 - Math.min(.45, Math.abs(this.v) / 50));
-    this.h += steer * 2.1 * grip * Math.sign(this.v || 1) * dt;
+    const h0 = this.h; this.h += steer * 2.1 * grip * Math.sign(this.v || 1) * dt;
+    if (this.h !== h0 && this.blocked(this.x, this.z) && !this.blocked(this.x, this.z, h0)) this.h = h0; // el morro no travessa parets en girar
     const nx = this.x + Math.sin(this.h) * this.v * dt, nz = this.z + Math.cos(this.h) * this.v * dt;
     this._cool -= dt;
     if (!this.blocked(nx, nz)) { this.x = nx; this.z = nz; }
-    else if (!this.blocked(nx, this.z)) { this.x = nx; this.v *= .9; }        // llisca al llarg de la paret
-    else if (!this.blocked(this.x, nz)) { this.z = nz; this.v *= .9; }
     else {
+      // Xoc frontal (abans de lliscar): compta si es va de pressa.
       if (Math.abs(this.v) > 7 && this._cool <= 0) { this.crashes++; this._cool = 1.2; this.onCrash && this.onCrash(); }
-      this.v *= -.25;
+      const keep = Math.pow(.2, dt);                                          // fregament independent dels fps
+      if (!this.blocked(nx, this.z)) { this.x = nx; this.v *= keep; }        // llisca al llarg de la paret
+      else if (!this.blocked(this.x, nz)) { this.z = nz; this.v *= keep; }
+      else this.v *= -.25;
     }
     this.mesh.position.set(this.x, 0, this.z); this.mesh.rotation.y = this.h;
   }

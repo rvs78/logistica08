@@ -258,7 +258,9 @@ function gloriesHospital(scene, anim) {
   const tentMat = new THREE.MeshLambertMaterial({ color: '#f1f1ee' });
   const tent = (x, z, w, d, label) => {
     const base = new THREE.Mesh(new THREE.BoxGeometry(w, 3.2, d), tentMat); base.position.set(x, 1.6, z);
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(d / 2, d / 2, w, 3, 1), tentMat); roof.rotation.z = Math.PI / 2; roof.rotation.x = Math.PI; roof.position.set(x, 3.2 + d * .22, z); roof.scale.y = 1;
+    // Teulada a dues aigües: prisma triangular amb l'eix al llarg de la tenda i el carener amunt.
+    const r = d / 2, rg = new THREE.CylinderGeometry(r, r, w, 3, 1); rg.rotateX(-Math.PI / 2); rg.rotateY(Math.PI / 2); rg.scale(1, .6, d / (r * Math.sqrt(3)));
+    const roof = new THREE.Mesh(rg, tentMat); roof.position.set(x, 3.2 + r * .3, z);
     base.castShadow = roof.castShadow = true; g.add(base, roof);
     if (label) { const s = labelSprite(label); s.position.set(x, 9, z); g.add(s); }
   };

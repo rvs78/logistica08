@@ -24,21 +24,30 @@ export function openAttend(root, list, { g, clock, onDone, onClose, retriage = f
   el.setAttribute('aria-label', retriage ? 'Retriatge al PMA' : 'Atenció a bord de l\'ambulància');
   el.innerHTML = `<div class="at-view"><canvas id="atCv" aria-hidden="true"></canvas><div class="at-svg" hidden></div><p class="at-fx" id="atFx" aria-live="polite"></p></div><div class="at-side" id="atSide"></div>`;
   root.appendChild(el); document.body.classList.add('has-box');
+  // Modal de debò: el que hi ha darrere no rep el focus.
+  const behind = [...document.body.children].filter(n => n !== el && !n.inert && n.tagName !== 'SCRIPT'); behind.forEach(n => { n.inert = true; });
   const inter = createInterior($('#atCv', el), { models });
   if (!inter) { $('#atCv', el).hidden = true; $('.at-svg', el).hidden = false; }
   let timer = 0;
   next();
 
-  function close() { clearInterval(timer); inter?.dispose(); el.remove(); document.body.classList.remove('has-box'); onClose(); }
+  function close() { clearInterval(timer); inter?.dispose(); behind.forEach(n => { n.inert = false; }); el.remove(); document.body.classList.remove('has-box'); onClose(); }
   function next() {
     clearInterval(timer);
     if (idx >= list.length) return close();
     const v = list[idx], vit = v.vit, st = { man: [], t0: performance.now(), color: null, tag: null, hint: false, airway: false };
+    const v0 = v.vit0 || vit, arrest = !vit.breathes && !vit.airway && v0.breathes, changed = vit.obeys !== v0.obeys || arrest;
+    // Descripció i resposta coherents amb les constants actuals (empitjorament o parada).
+    const desc = arrest ? 'No es mou, no respon i no sembla que respiri.' : changed ? 'Ha empitjorat: està confús i no respon bé al que li dius.' : v.desc;
+    const obeyLine = !changed && v.sayObey ? v.sayObey : vit.obeys ? '(et prem la mà)' : '(no et prem la mà)';
+    // Si al carrer ja li vas obrir la via aèria i va començar a respirar, a bord la mantens oberta.
+    if (!retriage && !vit.breathes && vit.airway && v.contact?.steps?.includes('airway')) { st.man.push('airway'); st.airway = true; }
     inter?.setVictim(v, vit);
+    if (st.airway && !vit.breathes && vit.airway) inter?.setVitals({ ...vit, breathes: true });
     if (!inter) $('.at-svg', el).innerHTML = patientSVG(v);
     $('#atFx', el).textContent = '';
     const head = `<header class="at-head"><div><small>${retriage ? 'PMA de les Glòries · retriatge' : `${esc(UNIT)} · atenció a bord`}</small><h2>${esc(v.who)}</h2><span class="at-n">Víctima ${idx + 1} de ${list.length}</span></div>
-      <div class="at-clock"><span>${clock()}</span><b id="atT">00:00</b><small>objectiu &lt; 60 s</small></div></header>`;
+      <div class="at-clock"><span>${clock()}</span><b id="atT">00:00</b><small>ideal ≤ 30 s · màx. 60 s</small></div></header>`;
     const tick = () => { const s = Math.round((performance.now() - st.t0) / 1000), b = $('#atT', el); if (b) { b.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; b.classList.toggle('late', s > 60); } };
     timer = setInterval(tick, 500);
     phase1();
@@ -46,7 +55,7 @@ export function openAttend(root, list, { g, clock, onDone, onClose, retriage = f
     // 1 · Atenció immediata
     function phase1() {
       $('#atSide', el).innerHTML = `${head}
-        <section class="at-sec"><p class="kicker">${ic('eye')} Què veus</p><p class="at-desc"><b>${esc(v.injury)}.</b> ${esc(v.desc)}</p>${retriage ? '<p class="warnline">Ha canviat des del primer triatge: torna-la a valorar.</p>' : ''}</section>
+        <section class="at-sec"><p class="kicker">${ic('eye')} Què veus</p><p class="at-desc"><b>${esc(v.injury)}.</b> ${esc(desc)}</p>${retriage ? '<p class="warnline">Ha canviat des del primer triatge: torna-la a valorar.</p>' : ''}</section>
         <section class="at-sec"><p class="kicker">${ic('first-aid-kit')} 1 · Atenció immediata <small>(només si cal)</small></p>
           <div class="at-man">${Object.keys(MANEUVERS).map(k => `<button class="mbtn" data-m="${k}" aria-pressed="false">${ic(MAN_IC[k])}<span>${esc(MANEUVERS[k])}</span></button>`).join('')}</div>
           <ul class="at-log" id="atLog"></ul></section>
@@ -58,6 +67,7 @@ export function openAttend(root, list, { g, clock, onDone, onClose, retriage = f
         const msg = FEED[k](v, vit);
         $('#atLog', el).insertAdjacentHTML('beforeend', `<li>${ic(MAN_IC[k])} ${esc(msg)}</li>`); $('#atFx', el).textContent = msg;
         inter?.act(k); if (k === 'airway' && !vit.breathes && vit.airway) inter?.setVitals({ ...vit, breathes: true });
+        ($('.mbtn:not(:disabled)', el) || $('#atSend', el))?.focus();
         sfx.click?.();
       });
       st.man.forEach(k => { const b = $(`.mbtn[data-m="${k}"]`, el); if (b) { b.setAttribute('aria-pressed', 'true'); b.disabled = true; } $('#atLog', el).insertAdjacentHTML('beforeend', `<li>${ic(MAN_IC[k])} ${esc(FEED[k](v, vit))}</li>`); });
@@ -76,22 +86,22 @@ export function openAttend(root, list, { g, clock, onDone, onClose, retriage = f
         ['wind', 'Freqüència respiratòria (FR)', rr],
         ['heartbeat', 'Pols al canell (radial)', vit.radial ? 'Present' : 'Absent'],
         ['hand-finger', 'Ompliment capil·lar', vit.crt ? `${String(vit.crt).replace('.', ',')} s` : '—'],
-        ['hand-click', 'Fa cas a ordres senzilles?', vit.obeys ? `Sí${v.sayObey ? ` · ${v.sayObey}` : ''}` : `No${v.sayObey ? ` · ${v.sayObey}` : ''}`]
+        ['hand-click', 'Fa cas a ordres senzilles?', `${vit.obeys ? 'Sí' : 'No'} · ${obeyLine}`]
       ];
       $('#atSide', el).innerHTML = `${head}
         <section class="at-sec"><p class="kicker">${ic('clipboard-list')} 2 · Estat de la víctima</p>
           <dl class="at-vit">${rows.map(([i, k, val]) => `<div><dt>${ic(i)} ${k}</dt><dd>${esc(val)}</dd></div>`).join('')}
           <div class="dim"><dt>${ic('heart-rate-monitor')} Monitor (SpO₂ / FC)</dt><dd>${vit.hr ? `${vit.spo2} % · ${vit.hr} bpm` : 'Sense lectura'} <small>no és un criteri START</small></dd></div></dl>
           ${st.man.length ? `<p class="muted small">Maniobres fetes: ${st.man.map(k => esc(MANEUVERS[k])).join(', ')}.</p>` : ''}</section>
-        <section class="at-sec"><p class="kicker">${ic('tag')} 3 · Color START</p>
-          <div class="opts" id="atColor">${COLOR_KEYS.map(k => `<button class="tc ${k}" data-c="${k}" aria-pressed="false"><i>${COLORS[k].shape}</i><b>${COLORS[k].n}</b></button>`).join('')}</div>
+        <section class="at-sec"><p class="kicker" id="atColorL">${ic('tag')} 3 · Color START</p>
+          <div class="opts" id="atColor" role="group" aria-labelledby="atColorL">${COLOR_KEYS.map(k => `<button class="tc ${k}" data-c="${k}" aria-pressed="false"><i>${COLORS[k].shape}</i><b>${COLORS[k].n}</b></button>`).join('')}</div>
           <p class="muted small" id="atZone">&nbsp;</p>
-          <p class="kicker">Polsera de triatge</p>
-          <div class="opts" id="atTag">${Object.entries(TAGS).map(([k, n]) => `<button class="zo" data-t="${k}" aria-pressed="false">${esc(n)}</button>`).join('')}</div>
+          <p class="kicker" id="atTagL">Polsera de triatge</p>
+          <div class="opts" id="atTag" role="group" aria-labelledby="atTagL">${Object.entries(TAGS).map(([k, n]) => `<button class="zo" data-t="${k}" aria-pressed="false">${esc(n)}</button>`).join('')}</div>
           <details class="at-hint" id="atHint"><summary>${ic('bulb')} Vull una pista: esquema START <small>(compta menys)</small></summary>
             <ol><li>Camina? → <b>VERD</b></li><li>No respira? Obre la via aèria: si respira → <b>VERMELL</b>; si no → <b>NEGRE</b></li><li>FR de més de 30 → <b>VERMELL</b></li><li>Sense pols radial o ompliment capil·lar de més de 2 s → <b>VERMELL</b></li><li>No fa cas a ordres senzilles → <b>VERMELL</b></li><li>Si no → <b>GROC</b></li></ol></details></section>
         <div class="at-go"><button class="btn ghost" id="atBack">${ic('arrow-back-up')} Torna a l'atenció</button><button class="btn case big" id="atOk" disabled>${ic('check')} Confirma el color</button></div>`;
-      if (v.sayObey && /[a-zà-ú]/i.test(v.sayObey.replace(/\(.*?\)/g, ''))) sfx.speak(v.sayObey.replace(/\(.*?\)/g, '').trim(), victimVoice(v), { radio: false });
+      if (!changed && v.sayObey && /[a-zà-ú]/i.test(v.sayObey.replace(/\(.*?\)/g, ''))) sfx.speak(v.sayObey, victimVoice(v), { radio: false });
       const upd = () => { $('#atOk', el).disabled = !(st.color && st.tag); $('#atZone', el).textContent = st.color ? `Anirà a: ${ZONES[COLORS[st.color].zone]}.` : ' '; };
       const pick = (sel, key, attr) => $$(sel, el).forEach(b => b.onclick = () => { st[key] = b.dataset[attr]; $$(sel, el).forEach(x => x.setAttribute('aria-pressed', String(x === b))); upd(); });
       pick('#atColor .tc', 'color', 'c'); pick('#atTag .zo', 'tag', 't');

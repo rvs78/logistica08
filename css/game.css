@@ -324,3 +324,44 @@ html, body { overflow-x: clip; }
 .medal.m1 { background: #f2c200; } .medal.m2 { background: #c9d1dc; } .medal.m3 { background: #d08a4e; }
 .rk { display: inline-grid; place-items: center; min-width: 1.7rem; font-family: var(--cond); font-weight: 800; padding: 0 .3rem; }
 .rk-S { background: var(--sem); color: var(--sem-ink); } .rk-A { background: #3ccf7f; color: #062; } .rk-B { background: #2f7bff; color: #fff; } .rk-C { background: #ffb020; color: #331; } .rk-D { background: #ff5a4f; color: #fff; }
+
+/* ---------- Balanç: què has de millorar, errors i lliurament ---------- */
+.rsum2 { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.implist { margin: .3rem 0 .8rem; padding-left: 1.3rem; display: grid; gap: .55rem; }
+.implist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: start; color: #dfe5ef; }
+.implist li::marker { color: var(--hot); font-family: var(--cond); font-weight: 800; }
+.dchip { font-family: var(--cond); font-weight: 800; text-transform: uppercase; letter-spacing: .05em; font-size: .8rem; color: var(--sem); border: 1px solid rgb(242 232 0 / .45); padding: .1rem .4rem; white-space: nowrap; text-decoration: none; }
+.dchip:hover { background: rgb(242 232 0 / .12); }
+.improve h3, .deliver h3 { display: flex; gap: .4rem; align-items: center; font-size: 1.05rem; margin: .4rem 0 .4rem; }
+.strong { margin: 0; padding-left: 1.2rem; color: #9fe8bf; display: grid; gap: .25rem; }
+.errgrid { list-style: none; margin: .2rem 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .35rem; }
+.errgrid li { display: flex; align-items: center; gap: .55rem; padding: .35rem .55rem; background: rgb(255 255 255 / .04); border-left: 3px solid #3ccf7f; font-size: .86rem; color: #cfd6e4; }
+.errgrid li.bad { border-left-color: #ff5a4f; background: rgb(255 90 79 / .08); }
+.errgrid b { font-family: var(--cond); font-size: 1.35rem; min-width: 1.2em; text-align: right; color: #fff; }
+.errgrid li.ok b { color: #7ee2a0; }
+.deliver { border-top: 1px solid var(--glass-line); padding-top: .6rem; }
+.steps2 { margin: 0 0 .7rem; padding-left: 1.3rem; color: #cfd6e4; display: grid; gap: .2rem; }
+@media (max-width: 860px) { .rsum2 { grid-template-columns: minmax(0, 1fr); } }
+.implist { list-style: none; padding-left: 0; counter-reset: imp; }
+.implist li { grid-template-columns: auto minmax(0, 1fr) auto; }
+.implist li::before { counter-increment: imp; content: counter(imp); font-family: var(--cond); font-weight: 800; color: var(--hot); font-size: 1.2rem; line-height: 1.2; min-width: 1.1rem; }
+
+/* ---------- Revisió UX/a11y ---------- */
+/* Botons sense variant al tema fosc: abans eren blanc sobre blanc (--navy és blanc al tema del joc). */
+body:not(.has-box) .btn:not(.ghost):not(.case):not(.cta):not(.dark) { background: #2a3550; border-color: #3a4870; color: #fff; }
+body:not(.has-box) .btn:not(.ghost):not(.case):not(.cta):not(.dark):hover { background: #34426a; }
+/* Atenció a bord: tokens del tema fosc (contrast) i botons d'acció sempre visibles. */
+.box.attend { --muted: #9aa6bc; --ink: #e8ecf3; --line: rgb(255 255 255 / .14); }
+.at-go { position: sticky; bottom: -1.2rem; background: linear-gradient(180deg, rgb(16 21 31 / 0), #10151f 22%); padding: .9rem 0 .2rem; margin-top: auto; z-index: 2; }
+.attend .tc:focus-visible, .attend .zo:focus-visible, .mbtn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.attend .tc[aria-pressed="true"]::after { top: 1px; right: 4px; font-size: .8rem; }
+@media (max-width: 480px) { .attend #atColor { grid-template-columns: 1fr 1fr; } .attend #atTag { grid-template-columns: 1fr; } .at-clock small { display: none; } }
+/* Matriu del balanç en mòbil */
+.result .card .matrix { display: block; overflow-x: auto; max-width: 100%; }
+/* HUD en mòbil: el minimapa i el rellotge no se solapen; registre de ràdio plegat. */
+@media (max-width: 480px) {
+  .top-r { width: 40vw; } .top-l { max-width: 54vw; }
+  .clockcard b { font-size: 1.35rem; } .clockcard small { display: none; }
+  .radio ol { max-height: 9vh; }
+  .touch { bottom: calc(84px + 9vh + 56px); }
+}

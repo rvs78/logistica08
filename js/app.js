@@ -100,7 +100,7 @@ function login() {
         <p class="ts-kicker">06:42 · Terratrèmol M6,1 · Barcelona</p>
         <h1 class="ts-h1"><span>Rèplica</span><span class="bcn">BCN</span></h1>
         <p class="ts-band" aria-hidden="true"></p>
-        <p class="ts-lead">Ets TES del SEM. Sis hores després del terratrèmol, recorre l'Eixample, troba les víctimes, porta-les al PMA de les Glòries i fes-hi el <b>triatge START</b>.</p>
+        <p class="ts-lead">Ets TES del SEM. Sis hores després del terratrèmol, recorre l'Eixample, troba les víctimes, fes-les el <b>triatge START</b> a bord de l'ambulància i porta-les al PMA de les Glòries.</p>
         <nav class="ts-menu" aria-label="Menú principal">
           <button class="mi primary" data-m="start">${ic('player-play')}<span>Comença</span></button>
           <button class="mi" data-m="how">${ic('help')}<span>Com es juga</span></button>
@@ -150,6 +150,8 @@ function login() {
     let prev = null; try { prev = JSON.parse(localStorage.getItem(STORE + ':' + email)); } catch { /* */ }
     s = prev && prev.v === VERSION ? prev : fresh(email, name);
     s.name = name;
+    // Partida desada amb un altre nombre de víctimes (versió anterior del joc): es descarta i es torna a començar el torn.
+    if (s.game && s.game.victims?.length !== buildVictims(s.game.seed).length) { s.game = null; if (s.view === 'play') s.view = 'brief'; }
     flush(); // partides pendents d'enviar al rànquing
     if (s.view === 'play' && !s.game) s.view = 'brief';
     save(); render();
@@ -254,7 +256,7 @@ function briefScreen() {
         <b>${a.n}</b><small>${UNIT} · Suport Vital Bàsic</small><i class="avpick-tag" aria-hidden="true">${ic('check')} Seleccionat</i></button>`).join('')}</div>
       <div class="mission">
         <article class="mcard"><p class="mk">Situació</p><p>Dimarts, 06:42: terratrèmol M6,1. Ara són les 12:42 (<b>H+6</b>, fase secundària). SISMICAT activat. Sant Pau i el Clínic, saturats.</p></article>
-        <article class="mcard"><p class="mk">Missió</p><p>Respon el <b>CECOS</b>, baixa a peu a cada avís, fes el primer contacte i porta les víctimes al <b>PMA de les Glòries</b> per fer-hi el triatge START.</p></article>
+        <article class="mcard"><p class="mk">Missió</p><p>Respon el <b>CECOS</b>, baixa a peu a cada avís, fes el primer contacte, fes el <b>triatge START a bord</b> de l'ambulància i porta les víctimes al <b>PMA de les Glòries</b>.</p></article>
         <article class="mcard"><p class="mk">Atenció</p><p>El <b>CECAT</b> avisa de rèpliques i carrers tallats. No entris a la zona vermella. Els vermells tenen poc temps.</p></article>
         <ul class="legend" aria-label="Controls">
           <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> conduir / caminar</li><li><kbd>F</kbd> baixar / pujar</li><li><kbd>E</kbd> atendre</li><li><kbd>R</kbd> respondre</li><li><kbd>H</kbd> sirena</li><li><kbd>V</kbd> vista</li>
@@ -356,7 +358,7 @@ function resultScreen() {
   const a = s.attempts[s.attempts.length - 1], g = a.game, r = evaluate(g);
   const incName = id => INCIDENTS.find(i => i.id === id)?.where || '';
   const tl = timeline(g, FAST ? .1 : 1);
-  app.innerHTML = `<section class="result">
+  app.innerHTML = `<section class="result"><h1 class="sr-only">Informe del torn ${a.n}</h1>
     <header class="rhead">
       <div class="grade ${r.grade >= 5 ? 'pass' : 'fail'}"><small>Informe del torn ${a.n}</small><p class="rank"><span class="sr-only">Qualificació </span>${rankOf(r.grade)}</p><span class="nota" aria-hidden="true">Nota</span><b><span class="sr-only">Nota </span>${dec(r.grade)}</b><span>${r.qual}</span><em>${dec(r.total)} / 100 punts</em></div>
       <div class="rmain"><div class="row ractions top">
@@ -370,6 +372,23 @@ function resultScreen() {
     </header>
     <div class="rstats">
       ${[['Víctimes ateses', `${r.stats.attended} / ${r.stats.victims}`], ['Triades a l\'hospital', `${r.stats.triaged} / ${r.stats.hospNeeded}`], ['Encerts de color', String(r.stats.correct)], ['Infratriatges', String(r.stats.under)], ['Sobretriatges', String(r.stats.over)], ['Vermells a temps', `${r.stats.saved} / ${r.stats.reds}`], ['Retriatges fets', r.stats.retriage], ['Temps mitjà de triatge', `${r.stats.tAvg} s`], ['Durada de la partida', `${Math.floor(a.secs / 60)} min ${String(a.secs % 60).padStart(2, '0')} s`]].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}
+    </div>
+    <div class="rgrid rsum2">
+      <section class="card improve">
+        <h2>${ic('target-arrow')} Què has de millorar</h2>
+        ${r.improve.length ? `<ol class="implist">${r.improve.slice(0, 6).map(x => `<li><span>${esc(x.txt)}</span><a class="dchip" href="${CANVA}" target="_blank" rel="noopener" title="Obre la UD3 al Canva (pestanya nova)">diap. ${esc(x.d)}</a></li>`).join('')}</ol>`
+          : `<p class="okline">${ic('circle-check')} Res a destacar: has fet un torn excel·lent.</p>`}
+        ${r.strengths.length ? `<h3>${ic('star')} Punts forts</h3><ul class="strong">${r.strengths.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      </section>
+      <section class="card errs">
+        <h2>${ic('alert-triangle')} Errors del torn</h2>
+        <ul class="errgrid">${[['under', 'Infratriatges'], ['over', 'Sobretriatges'], ['maneuver', 'Maniobres mal triades'], ['rcp', 'RCP en una catàstrofe'], ['contact', 'Primer contacte'], ['late', 'Vermells fora de temps'], ['unattended', 'Víctimes no ateses'], ['retriage', 'Retriatges'], ['tag', 'Polsera a la roba'], ['slow', 'Triatges de més de 60 s'], ['redZone', 'Entrades a zona vermella'], ['crashes', 'Xocs'], ['hint', 'Pistes fetes servir']].map(([k, n]) => `<li class="${r.errs[k] ? 'bad' : 'ok'}"><b>${r.errs[k]}</b><span>${n}</span></li>`).join('')}</ul>
+        <div class="deliver">
+          <h3>${ic('send')} Lliura l'informe</h3>
+          <ol class="steps2"><li>Desa l'informe PDF (${'nota, errors, línia de temps, recorregut i totes les partides'}).</li><li>Puja'l a la tasca de <b>Classroom</b> del mòdul 0053.</li></ol>
+          <div class="row"><button class="btn case big" id="bPdf2">${ic('file-download')} Desa l'informe PDF</button>${navigator.canShare ? `<button class="btn ghost" id="bShare">${ic('share')} Envia'l</button>` : ''}</div>
+        </div>
+      </section>
     </div>
     <div class="rgrid">
       <section class="card">
@@ -391,7 +410,7 @@ function resultScreen() {
       <h2>${ic('timeline')} Línia de temps del torn</h2>
       <p class="muted">Cada fila és una víctima, des de la trucada del CECOS fins al triatge. Temps en minuts de joc des de l'inici del torn.</p>
       <div class="tlwrap">${tl.rows.length ? timelineSVG(tl) : '<p class="muted">No has respost cap avís.</p>'}</div>
-      <ul class="tllegend" aria-hidden="true"><li><i class="lg-wait"></i>Esperant atenció</li><li><i class="lg-ride"></i>A bord de l'ambulància</li><li><i class="lg-pma"></i>Al PMA, esperant el triatge</li><li><i class="lg-tri"></i>Triatge (color assignat)</li><li><i class="lg-dec"></i>Enviada al punt de trobada</li><li><i class="lg-dec cov"></i>Coberta (morta)</li><li><i class="lg-dl"></i>Temps límit d'un vermell</li><li><i class="lg-lost">✕</i>Parada</li></ul>
+      <ul class="tllegend" aria-hidden="true"><li><i class="lg-wait"></i>Esperant atenció</li><li><i class="lg-ride"></i>A bord de l'ambulància</li><li><i class="lg-pma"></i>Al PMA, esperant el triatge (partides antigues)</li><li><i class="lg-tri"></i>Triatge (color assignat)</li><li><i class="lg-dec"></i>Enviada al punt de trobada</li><li><i class="lg-dec cov"></i>Coberta (morta)</li><li><i class="lg-dl"></i>Temps límit d'un vermell</li><li><i class="lg-lost">✕</i>Parada</li></ul>
       ${tl.missing ? `<p class="muted small">${tl.missing} ${tl.missing === 1 ? 'víctima no surt' : 'víctimes no surten'} perquè el seu avís no va arribar a entrar.</p>` : ''}
     </section>
     <section class="card mapcard">
@@ -427,6 +446,17 @@ function resultScreen() {
   $('#bAgain').onclick = () => { s.game = null; go('brief'); };
   $('#bRank').onclick = rankingDialog; rkStatus(a);
   $('[data-top]').onclick = () => { scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); $('#bPdf').focus({ preventScroll: true }); };
+  $('#bPdf2').onclick = () => $('#bPdf').click();
+  if ($('#bShare')) $('#bShare').onclick = async () => {
+    const b = $('#bShare'); b.disabled = true;
+    try {
+      const doc = await buildReport(s, a, r, { K: FAST ? .1 : 1, save: false });
+      const file = new File([doc.output('blob')], doc.__name, { type: 'application/pdf' });
+      if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Informe · Rèplica BCN' });
+      else { doc.save(doc.__name); toast(`${ic('check')} Aquest dispositiu no pot compartir fitxers: s'ha desat el PDF.`); }
+    } catch (e) { if (e?.name !== 'AbortError') toast(`${ic('alert-triangle')} No s'ha pogut enviar l'informe.`, 'warn'); }
+    b.disabled = false;
+  };
   $('#bPdf').onclick = async () => {
     const b = $('#bPdf'); b.disabled = true;
     try { await buildReport(s, a, r, { K: FAST ? .1 : 1 }); toast(`${ic('check')} Informe descarregat. Lliura'l a Classroom.`); }
