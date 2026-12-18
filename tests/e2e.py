@@ -159,16 +159,7 @@ def run(size):
             assert pg.evaluate("() => __rbcn.g.victims[3].triage.man.includes('bleed') && __rbcn.g.victims[4].status === 'scene'")
             pg.click('.dlg-body [data-close]')
             pg.wait_for_function("() => __rbcn.g.auto === 'facana' && !__rbcn.g.target")
-            # Si el tall coincideix amb l'ambulància, pot sortir-ne abans que caigui la runa.
-            pg.evaluate('''() => {
-                const {game, g} = __rbcn;
-                game.teleport(3*133.3, 3.5*133.3, 0);
-                if (!g.shocks.includes(0)) g.t = 33;
-            }''')
-            pg.wait_for_function('() => __rbcn.g.shocks.includes(0)')
-            assert pg.evaluate('() => !__rbcn.game.car.blocked(3*133.3, 3.5*133.3)')
-            pg.evaluate('__rbcn.game.teleport(3*133.3, 3.5*133.3+20, 0)')
-            pg.wait_for_function('() => __rbcn.game.car.blocked(3*133.3, 3.5*133.3)')
+            # El cas d'una rèplica sota el vehicle es prova amb el rellotge controlat de shift.js.
         # Acaba i balanç.
         pg.click('#bEnd'); pg.click('#goEnd'); pg.wait_for_selector('.result')
         pg.screenshot(path=f'{OUT}/{size}-6-balanc.png', full_page=True)

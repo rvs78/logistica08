@@ -2,7 +2,7 @@
 // Les maniobres, decisions i polseres es confirmen amb els botons de la partida real.
 import { startPlay } from '../js/play.js';
 import { buildVictims, startRef, contactRef, maneuverRef } from '../js/triage/start.js';
-import { INCIDENTS, HOSPITAL, START_POS } from '../data/scenario.js';
+import { AFTERSHOCKS, INCIDENTS, HOSPITAL, START_POS } from '../data/scenario.js';
 import { evaluate } from '../js/eval.js';
 import { setMuted } from '../js/audio/sfx.js';
 
@@ -65,8 +65,23 @@ export async function playShift() {
       await frame();
     }
   }
-  g.t = 160; // En mode de prova ja han passat els dos empitjoraments.
+  // L'arribada de la rèplica no ha de dependre de la rapidesa del navegador ni de la xarxa.
+  // El vehicle ocupa el primer tram quan cau la runa. El segon és lliure i es tanca immediatament.
+  const [first, second] = AFTERSHOCKS;
+  const { game } = api, { car } = game;
+  if (g.shocks.length) throw Error('Rèplica abans de preparar la prova');
+  game.teleport(first.x, first.z, 0);
+  g.t = 160; // En mode de prova activa les dues rèpliques i els dos empitjoraments.
   await frame();
+  if (g.shocks.length !== 2 || !car.blocked(second.x, second.z)) throw Error('Falta el tall de carrer');
+  if (car.blocked(first.x, first.z)) throw Error('Runa sobre l’ambulància');
+  car.input.up = 1;
+  for (let k = 0; k < 180; k++) car.step(1 / 60);
+  car.input.up = 0;
+  if (car.z - first.z < 14) throw Error('Vehicle atrapat sota la runa');
+  await frame();
+  if (!car.blocked(first.x, first.z)) throw Error('El tram continua obert després de sortir-ne');
+  game.teleport(HOSPITAL.door.x, HOSPITAL.door.z, 0);
   const changed = g.victims.filter(v => v.needsRetriage);
   api.retriage();
   for (const v of changed) { care(v); classify(v); }
