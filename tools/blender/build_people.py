@@ -34,6 +34,10 @@ PEOPLE = {
   'v_m_young': (1.0, 0.3, 0.45, 0.55, 'young_asian_male', 'male1591', ['male_casualsuit06', 'shoes05'], 'short04', None),
   'bomber': (1.0, 0.5, 0.5, 0.7, 'young_caucasian_male2', 'male1591', ['male_casualsuit03', 'shoes03'], 'short01', FIRE),
 }
+# Agent de trànsit genèric (sense insígnies reals): uniforme blau marí i armilla groc d'alta visibilitat amb bandes
+# reflectants. La gorra i el gest de dirigir el trànsit s'afegeixen al joc (js/world/props.js).
+GUARD = dict(jacket=srgb('#d9f20a'), accent=srgb('#1a2540'), reflect=srgb('#dfe3e6'), trousers=srgb('#1a2540'), boots=srgb('#101010'), legband=srgb('#1a2540'))
+PEOPLE['guardia'] = (1.0, 0.45, 0.5, 0.6, 'middleage_caucasian_male', 'male1591', ['male_casualsuit03', 'shoes01'], 'short02', GUARD)
 
 def shrink_images(px=512):
   for im in bpy.data.images:

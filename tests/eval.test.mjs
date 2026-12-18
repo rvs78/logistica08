@@ -47,3 +47,16 @@ console.log('eval.test: retriatge OK');
   assert.deepEqual(perfect.review, [], 'partida perfecta: res a repassar');
   console.log('eval.test: diapositives i vermells en parada OK');
 }
+// F5: atenció a bord amb maniobres i fitxa de pistes.
+{
+  const { maneuverRef } = await import('../js/triage/start.js');
+  const g = play((v) => { v.triage.man = maneuverRef(v, v.vit).need; v.triage.steps = []; });
+  const r = evaluate(g);
+  assert.equal(r.grade, 10, `atenció a bord perfecta ${r.grade}`);
+  const g2 = play((v) => { v.triage.man = ['rcp']; v.triage.steps = []; });
+  const r2 = evaluate(g2);
+  assert.ok(r2.blocks.find(b => b.k === 'path').pts === 0 && r2.rows.some(x => x.notes.some(n => /RCP/.test(n))), 'RCP sense punts i explicada');
+  const g3 = play((v) => { v.triage.man = maneuverRef(v, v.vit).need; v.triage.hint = true; });
+  assert.ok(evaluate(g3).total < r.total, 'la pista compta menys');
+  console.log('eval.test: atenció a bord (maniobres, RCP i pista) OK');
+}

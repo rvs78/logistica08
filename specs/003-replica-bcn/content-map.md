@@ -16,6 +16,8 @@ Cada afirmació que veu l'alumnat surt d'una diapositiva de «UD3 · La resposta
 | «El millor per al màxim nombre» | 23–25 | Medicina de catàstrofes, assistència col·lectiva |
 | Triatge continu (primer contacte + box + retriatge F2) | 27–28 | El triatge és un procés continu i dinàmic; es torna a valorar a cada punt |
 | Algoritme START | 30–31 | Simple Triage and Rapid Treatment; casos 1–6 |
+| Maniobres immediates a bord (obrir la via aèria, comprimir l'hemorràgia, PLS) i RCP/DEA com a opció incorrecta | 30–31 (pendent de validar amb el professor) | Durant el START només es fan maniobres salvadores ràpides; qui no respira amb la via aèria oberta és negre i no es reanima |
+| Fitxa de pistes i color (com a logistica01) | 30–31 | Camina? Respira? FR > 30? Pols radial / ompliment capil·lar > 2 s? Obeeix ordres? |
 | Colors i zones | 32 | Crítiques (vermell), greus (groc), lleus (verd), mortes; polsera al canell o turmell, mai a la roba |
 | Cobrir i comunicar, sense fotos | 34 · Doc 3.3 | Respecte als cadàvers: cobrir sense moure, cap comentari ni foto |
 | Zones de l'hospital (estabilització, cadàvers…) | 38–39 | Zones de l'Àrea Sanitària i del CME: triatge, estabilització/reanimació, evacuació, cadàvers |

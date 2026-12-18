@@ -1,12 +1,12 @@
 // Controlador de la partida (F1 + F2): regles del món obert, avatar a peu, trucades del CECOS, avisos del CECAT,
 // rèpliques que tallen carrers, primer contacte, box de triatge i retriatge al PMA de les Glòries.
-import { INCIDENTS, HOSPITAL, RED_ZONE, RADIO, START_CLOCK, COLORS, SENDERS, AFTERSHOCKS, RETRIAGE_AFTER, UNIT, AVATARS } from '../data/scenario.js';
+import { INCIDENTS, HOSPITAL, RED_ZONE, RADIO, START_CLOCK, COLORS, ZONES, SENDERS, AFTERSHOCKS, RETRIAGE_AFTER, UNIT, AVATARS } from '../data/scenario.js';
 import { deteriorate, worsen, CONTACT_NAMES } from './triage/start.js';
 import { createGame } from './world/game.js';
 import { buildGraph, route } from './world/nav.js';
 import { minimap, radioLine } from './hud.js';
 import { notifier } from './notify.js';
-import { openBox } from './triage/box.js';
+import { openAttend } from './triage/card.js';
 import { $, $$, esc, ic, dialog, toast } from './ui.js';
 import * as sfx from './audio/sfx.js';
 import { FIXED, senderVoice, victimVoice } from '../data/voices.js';
@@ -260,7 +260,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
             <button class="btn sm dark" data-d="cobreix">${ic('eye-off')} Cobrir i comunicar</button>
           </div>
         </article>`).join('')}</div>
-      <div class="row end"><button class="btn ghost" data-close>${ic('arrow-back-up')} Tanca</button></div>`, { wide: true, cls: 'contact', onClose: () => { busy = false; game.lock(false); refreshIncident(id); renderAvisos(); save(); } });
+      <div class="row end"><button class="btn ghost" data-close>${ic('arrow-back-up')} Tanca</button></div>`, { wide: true, cls: 'contact', onClose: () => { busy = false; game.lock(false); refreshIncident(id); renderAvisos(); save(); const fresh = onboard().filter(v => !v.triage); if (fresh.length) setTimeout(() => attendOnboard(fresh), 250); } });
     $$('.vcard', d.el).forEach(card => {
       const v = g.victims.find(x => x.id === card.dataset.v);
       v.contact = v.contact || { steps: [] };
@@ -298,11 +298,25 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     list.forEach(v => { v.status = 'hospital'; v.deliveredAt = v.deliveredAt || Math.round(g.t / K); v.arrivedAt ??= Math.round(g.t); });
     radio(...RADIO.hospital);
     sfx.siren(false); game.setSiren(false); g.siren = false; $('#bSiren', host).setAttribute('aria-pressed', 'false');
-    sfx.setMusic('box');
-    openBox(document.body, list, {
-      g, fast: FAST, clock: () => clockOf(g.t), avatar: g.avatar,
-      onDone: (v) => { v.status = 'done'; scheduleWorsen(v); log('PMA', `Registrat: ${v.who} → ${COLORS[v.triage.color].n.toUpperCase()}.`, { speak: false }); save(); },
-      onClose: () => { busy = false; game.lock(false); renderAvisos(); save(); }
+    const deliver = () => {
+      list.forEach(v => { v.status = 'done'; scheduleWorsen(v); log('PMA', `Rebut: ${v.who} · ${COLORS[v.triage.color].n.toUpperCase()} → ${ZONES[COLORS[v.triage.color].zone]}.`, { speak: false }); });
+      save();
+      const d = dialog(`${ic('building-hospital')} Lliurament al PMA de les Glòries`, `
+        <ul class="deliv">${list.map(v => `<li><span class="tchip ${v.triage.color}"><i>${COLORS[v.triage.color].shape}</i>${COLORS[v.triage.color].n}</span> <b>${esc(v.who)}</b> → ${esc(ZONES[COLORS[v.triage.color].zone])}</li>`).join('')}</ul>
+        <p class="muted">L'equip del PMA les rep amb el color que els has posat. Si algú empitjora, et demanaran un retriatge.</p>
+        <div class="row end"><button class="btn case" data-close>${ic('ambulance')} Torna al carrer</button></div>`, { onClose: () => { busy = false; game.lock(false); sfx.setMusic('drive'); renderAvisos(); save(); } });
+    };
+    // Si alguna víctima encara no s'ha atès a bord (partida antiga), primer l'atenció i la fitxa.
+    const pendingAt = list.filter(v => !v.triage);
+    if (pendingAt.length) attendOnboard(pendingAt, deliver); else deliver();
+  }
+  /** Atenció a bord: maniobres immediates i fitxa de pistes per triar el color. */
+  function attendOnboard(vs, then) {
+    busy = true; game.lock(true); sfx.setMusic('box');
+    openAttend(document.body, vs, {
+      g, clock: () => clockOf(g.t), avatar: g.avatar, models,
+      onDone: v => { log('Tu', `${v.who}: ${COLORS[v.triage.color].n.toUpperCase()}. L'enviem a l'Hospital de Campanya.`, { speak: false }); save(); },
+      onClose: () => { sfx.setMusic('drive'); if (then) then(); else { busy = false; game.lock(false); renderAvisos(); save(); } }
     });
   }
   function retriage() {
@@ -310,10 +324,10 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     const list = retriageList(); if (!list.length) return;
     busy = true; game.lock(true);
     sfx.setMusic('box');
-    openBox(document.body, list, {
-      g, fast: FAST, clock: () => clockOf(g.t), avatar: g.avatar, retriage: true,
+    openAttend(document.body, list, {
+      g, clock: () => clockOf(g.t), avatar: g.avatar, models, retriage: true,
       onDone: (v) => { log('PMA', `Retriatge: ${v.who} → ${COLORS[v.retriage.color].n.toUpperCase()}.`, { speak: false }); save(); },
-      onClose: () => { busy = false; game.lock(false); renderAvisos(); save(); }
+      onClose: () => { busy = false; game.lock(false); sfx.setMusic('drive'); renderAvisos(); save(); }
     });
   }
 
@@ -343,6 +357,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     if (e.code === 'KeyE' && promptFor && ['inc', 'hosp', 'retri'].includes($('#prompt', host).dataset.kind)) { e.preventDefault(); $('#prompt', host).click(); }
     if (e.code === 'KeyF') { e.preventDefault(); toggleFoot(); }
     if (e.code === 'KeyH') toggleSiren();
+    if (e.code === 'KeyV') { const v = game.toggleView(); toast(`${ic(v === 'cab' ? 'steering-wheel' : 'ambulance')} ${v === 'cab' ? 'Vista de cabina (1a persona)' : 'Vista darrere l\'ambulància (3a persona)'} · tecla V`); }
     if (e.code === 'KeyM') sound();
   };
   addEventListener('keydown', onKey);

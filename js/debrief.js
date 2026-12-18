@@ -53,7 +53,7 @@ export function timelineSVG(tl) {
     const until = r.contact ?? tl.end;
     o += `<line x1="${x(r.called)}" x2="${x(until)}" y1="${y}" y2="${y}" class="tl-wait"/>`;
     if (r.loaded != null) o += `<line x1="${x(r.loaded)}" x2="${x(r.arrived ?? tl.end)}" y1="${y}" y2="${y}" class="tl-ride"/>`;
-    if (r.arrived != null) o += `<line x1="${x(r.arrived)}" x2="${x(r.triage ?? tl.end)}" y1="${y}" y2="${y}" class="tl-pma"/>`;
+    if (r.arrived != null && (r.triage == null || r.triage > r.arrived)) o += `<line x1="${x(r.arrived)}" x2="${x(r.triage ?? tl.end)}" y1="${y}" y2="${y}" class="tl-pma"/>`;
     if (r.deadline != null) o += `<line x1="${x(r.deadline)}" x2="${x(r.deadline)}" y1="${y - 10}" y2="${y + 10}" class="tl-dl"/>`;
     o += `<circle cx="${x(r.called)}" cy="${y}" r="3.5" class="tl-call"/>`;
     if (r.contact != null && r.decision !== 'carrega') o += `<rect x="${x(r.contact) - 5}" y="${y - 5}" width="10" height="10" transform="rotate(45 ${x(r.contact)} ${y})" class="tl-dec ${r.decision}"/>`;

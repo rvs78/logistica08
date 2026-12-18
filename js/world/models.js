@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/addons/loaders/GLTFLoader.js';
 import { clone } from '../../vendor/addons/utils/SkeletonUtils.js';
 
-const NAMES = ['tes_f', 'tes_m', 'v_f', 'v_f_old', 'v_f_young', 'v_m', 'v_m_old', 'v_m_young', 'bomber', 'ambulance'];
+const NAMES = ['tes_f', 'tes_m', 'v_f', 'v_f_old', 'v_f_young', 'v_m', 'v_m_old', 'v_m_young', 'bomber', 'guardia', 'ambulance'];
 
 const HAIR = /brow|lash|hair|ponytail|bob0|short0|long0|braid|afro/i;
 // Cabells i celles amb retall d'alfa (sense ordenació de transparències); ulls opacs.

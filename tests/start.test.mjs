@@ -1,6 +1,6 @@
 // Proves de l'algoritme START (spec 003, criteri 1). node tests/start.test.mjs
 import assert from 'node:assert/strict';
-import { startRef, contactRef, buildVictims, pathScore, colorScore, hash } from '../js/triage/start.js';
+import { startRef, contactRef, buildVictims, pathScore, colorScore, hash, maneuverRef, maneuverScore } from '../js/triage/start.js';
 import { INCIDENTS } from '../data/scenario.js';
 const base = { walks: false, breathes: true, airway: false, rr: 20, radial: true, crt: 1, obeys: true };
 // Diapositiva 31: «START en acció: quin color?»
@@ -16,7 +16,7 @@ const cases = [
 ];
 for (const [n, v, c] of cases) assert.equal(startRef(v).color, c, n);
 // Arquetips: categoria estable per a moltes llavors.
-const expected = { walker: 'green', rr_high: 'red', yellow_frac: 'yellow', no_pulse: 'red', airway_red: 'red', yellow_tce: 'yellow', no_obey: 'red', dead: 'black' };
+const expected = { walker: 'green', rr_high: 'red', yellow_frac: 'yellow', no_pulse: 'red', airway_red: 'red', yellow_tce: 'yellow', no_obey: 'red', dead: 'black', crt_red: 'red' };
 for (let s = 0; s < 300; s++) for (const v of buildVictims(hash('alumne' + s + '@isvh.cat'))) assert.equal(startRef(v.vit).color, expected[v.arch], `${v.arch} llavor ${s}`);
 const n = INCIDENTS.reduce((a, i) => a + i.victims.length, 0);
 assert.equal(buildVictims(1).length, n);
@@ -40,3 +40,21 @@ assert.equal(colorScore('yellow', 'red').v, .5);
 assert.equal(colorScore('red', 'yellow').v, 0);
 assert.equal(colorScore('red', 'black').kind, 'under');
 console.log(`start.test: ${cases.length} casos + arquetips (300 llavors) + camí: OK`);
+
+// 15 casos START (F5): 3 verds, 3 grocs, 7 vermells, 2 negres.
+{
+  const V = buildVictims(7), cnt = {};
+  V.forEach(v => { const c = startRef(v.vit).color; cnt[c] = (cnt[c] || 0) + 1; });
+  assert.equal(V.length, 15, '15 casos'); assert.deepEqual(cnt, { green: 3, red: 7, yellow: 3, black: 2 });
+  // Maniobres immediates
+  const air = V.find(v => v.arch === 'airway_red'), bl = V.find(v => v.bleed), no = V.find(v => v.arch === 'no_obey'), ye = V.find(v => v.arch === 'yellow_frac');
+  assert.deepEqual(maneuverRef(air).need, ['airway']);
+  assert.deepEqual(maneuverRef(bl).need, ['bleed']);
+  assert.deepEqual(maneuverRef(no).need, ['pls']);
+  assert.deepEqual(maneuverRef(ye).need, []);
+  assert.equal(maneuverScore(air, air.vit, ['airway', 'pls']).v, 1, 'PLS acceptable després d\'obrir la via');
+  assert.equal(maneuverScore(bl, bl.vit, []).v, .5, 'falta comprimir');
+  assert.equal(maneuverScore(ye, ye.vit, ['bleed']).v, .75, 'maniobra de sobres');
+  assert.equal(maneuverScore(ye, ye.vit, ['rcp']).v, 0, 'RCP = 0');
+  console.log('start.test: 15 casos i maniobres OK');
+}

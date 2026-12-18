@@ -87,7 +87,7 @@ function radioChain(dest) {
   g.gain.value = .9; hp.connect(lp); lp.connect(ws); ws.connect(g); g.connect(dest);
   return hp;
 }
-let queue = Promise.resolve(), speaking = 0;
+let queue = Promise.resolve(), speaking = 0, pending = 0;
 /** Reprodueix una frase gravada (o la síntesi del navegador si no n'hi ha). Les de ràdio fan cua. */
 export function speak(text, voice = 'cecos', { radio } = {}) {
   if (muted || !voices || !speakable(text)) return Promise.resolve();
@@ -109,8 +109,11 @@ export function speak(text, voice = 'cecos', { radio } = {}) {
     speaking--; if (!speaking) duck(false);
     if (useRadio) tone(900, .06, 'square', .04);
   };
-  if (useRadio) { queue = queue.then(run, run); return queue; }
-  return run();
+  // Totes les veus passen per una sola cua: la ràdio i les respostes del TES no se solapen mai.
+  if (pending >= 4) return Promise.resolve(); // si s'acumulen, es descarten les frases noves
+  pending++;
+  queue = queue.then(run, run).then(() => { pending--; }, () => { pending--; });
+  return queue;
 }
 function noiseSrc(dur, vol) {
   if (!ensure()) return null;
@@ -183,13 +186,14 @@ let voiceList = [];
 const loadVoices = () => { try { voiceList = speechSynthesis.getVoices(); } catch { voiceList = []; } };
 if (typeof speechSynthesis !== 'undefined') { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 function fallbackSay(text, voice) {
-  if (muted || !voices || typeof speechSynthesis === 'undefined') return;
-  const clean = speakable(text).replace(/…/g, ', '); if (!clean) return;
+  if (muted || !voices || typeof speechSynthesis === 'undefined') return Promise.resolve();
+  const clean = speakable(text).replace(/…/g, ', '); if (!clean) return Promise.resolve();
   const female = /ona|_f|cecos|pma/.test(VOICE_DEFS[voice]?.model + voice);
   const u = new SpeechSynthesisUtterance(clean);
   const es = /^v_es/.test(voice);
   const pool = voiceList.filter(v => (es ? /^es/i : /^ca/i).test(v.lang)); if (pool.length) { u.voice = pool[female ? 0 : pool.length - 1]; u.lang = u.voice.lang; } else u.lang = es ? 'es-ES' : 'ca-ES';
-  u.pitch = female ? 1.05 : .85; speechSynthesis.speak(u);
+  u.pitch = female ? 1.05 : .85;
+  return new Promise(res => { u.onend = u.onerror = res; setTimeout(res, 1500 + clean.length * 90); speechSynthesis.speak(u); });
 }
 /** Compatibilitat amb l'F1: say(text, {voice}). */
 export function say(text, { voice = 'cecos', radio } = {}) { return speak(text, voice, { radio }); }

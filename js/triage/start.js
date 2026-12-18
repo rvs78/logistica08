@@ -19,7 +19,7 @@ export function buildVictims(seed) {
     out.push({
       id: `${inc.id}-${k}`, inc: inc.id, arch: v.arch, sex: v.sex, lang: v.lang || 'ca', ageBand: v.age, name, age,
       who: `${v.sex === 'f' ? (age < 18 ? 'Noia' : 'Dona') : (age < 18 ? 'Noi' : 'Home')} de ${age} anys`,
-      injury: v.injury, desc: v.desc, sayWalk: v.sayWalk || '', sayObey: v.sayObey || '', deadline: v.deadline || 0, worsens: !!v.worsens,
+      injury: v.injury, desc: v.desc, sayWalk: v.sayWalk || '', sayObey: v.sayObey || '', deadline: v.deadline || 0, worsens: !!v.worsens, bleed: !!v.bleed,
       vit: {
         walks: A.walks, breathes: A.breathes, airway: !!A.airway, rr: between(r, A.rr), radial: A.radial,
         crt: between(r, A.crt, .5), obeys: A.obeys, spo2: between(r, A.spo2), hr: between(r, A.hr)
@@ -83,4 +83,33 @@ export function pathScore(vit, steps, rrEst) {
   if (ord.some((n, i) => i && n < ord[i - 1])) { v -= .25; notes.push('L\'ordre no és el de START (camina → respira → perfusió → ordres).'); }
   if (done.has('breath') && vit.breathes && rrEst != null && Math.abs(rrEst - vit.rr) > 4) { v -= .25; notes.push(`FR comptada ${rrEst} rpm; la real era ${vit.rr} rpm.`); }
   return { v: Math.max(0, v), notes };
+}
+
+/* ---------- Maniobres immediates (a bord, abans d'enviar la víctima a l'hospital de campanya) ---------- */
+// Durant el triatge START només es fan maniobres salvadores ràpides; la RCP no (qui no respira amb la via aèria oberta és NEGRE).
+export const MANEUVERS = {
+  airway: 'Obrir la via aèria (front-mentó)',
+  bleed: 'Comprimir l\'hemorràgia',
+  pls: 'Posició lateral de seguretat (PLS)',
+  rcp: 'RCP i DEA'
+};
+/** Maniobres necessàries (`need`) i acceptables (`ok`) per a una víctima amb aquestes constants. */
+export function maneuverRef(v, vit = v.vit) {
+  const need = [], ok = new Set();
+  if (!vit.breathes && vit.airway) { need.push('airway'); ok.add('pls'); }
+  if (v.bleed && vit.breathes) need.push('bleed');
+  if (vit.breathes && !vit.obeys) need.push('pls');
+  need.forEach(n => ok.add(n));
+  return { need, ok };
+}
+/** 1 si fa les maniobres necessàries i cap de sobrera; la RCP compta 0. */
+export function maneuverScore(v, vit, done = []) {
+  const { need, ok } = maneuverRef(v, vit), D = new Set(done), notes = [];
+  if (D.has('rcp')) return { v: 0, notes: ['Has començat una RCP: en el triatge d\'una catàstrofe no es fa RCP. Qui no respira ni amb la via aèria oberta és NEGRE i passes a la víctima següent.'] };
+  let sc = 1;
+  const miss = need.filter(n => !D.has(n));
+  miss.forEach(n => { sc -= .5; notes.push({ airway: 'Calia obrir la via aèria (front-mentó): és el que es fa quan una víctima no respira.', bleed: 'Calia comprimir l\'hemorràgia: és una maniobra salvadora que es fa durant el triatge.', pls: 'Calia posar-la en PLS: respira però no obeeix i pot perdre la via aèria.' }[n]); });
+  const extra = [...D].filter(n => !ok.has(n));
+  if (extra.length) { sc -= .25 * extra.length; notes.push(`Maniobres que no calien: ${extra.map(n => MANEUVERS[n]).join(', ')} (fan perdre temps).`); }
+  return { v: Math.max(0, sc), notes };
 }

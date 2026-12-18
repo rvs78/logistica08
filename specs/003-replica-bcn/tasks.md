@@ -49,3 +49,14 @@
 - [x] T34 Informe PDF ampliat: per repassar, línia de temps, mapa i seqüència per víctima (6–7 pàgines)
 - [x] T35 Opció «Lletra d'alta llegibilitat» (Atkinson Hyperlegible) a Opcions
 - [x] T36 Cobrir un vermell que ja ha entrat en parada no compta com a error de primer contacte (prova a `tests/eval.test.mjs`)
+
+# Tasques · Prioritat START i conducció en 3a persona (18-12-2026, abans de l'F5)
+- [x] T37 Càmera en 3a persona darrere l'ambulància; tecla V: cabina en 1a persona (tauler, volant, pilars); a peu, darrere el TES
+- [x] T38 Minimapa orientat segons la marxa (direcció amunt), brúixola i avisos fora de camp enganxats a la vora
+- [x] T39 Les veus passen per una sola cua (la resposta del TES ja no se solapa amb la ràdio del CECOS)
+- [x] T40 15 casos START (3 verds, 3 grocs, 7 vermells, 2 negres) amb veus noves
+- [x] T41 Interior 3D de l'ambulància (`js/world/interior.js`): llitera amb la víctima, monitor amb ECG, oxigen, DEA, armariets
+- [x] T42 Atenció a bord (`js/triage/card.js`): maniobres immediates (via aèria, hemorràgia, PLS; la RCP/DEA és una opció trampa) i «Envia a l'Hospital de Campanya» → fitxa de pistes (com a logistica01) i color START + polsera; pista amb l'esquema START (compta ×0,8)
+- [x] T43 Puntuació: el bloc «Camí de l'algoritme» passa a «Maniobres immediates»; la zona la posa el PMA segons el color
+- [x] T44 Ciutat: façanes variades, botigues (noms inventats), runa, contenidors, senyals, trànsit, gent corrent i agents de trànsit
+- [ ] T45 Validar amb la UD3 (diap. 30–31) les maniobres immediates i la RCP com a opció incorrecta

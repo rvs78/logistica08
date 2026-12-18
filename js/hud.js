@@ -42,21 +42,36 @@ export function minimap(canvas) {
   const ro = new ResizeObserver(sizeIt); ro.observe(canvas); sizeIt();
   return {
     draw({ car, foot, incidents, route, t }) {
-      g.drawImage(base, 0, 0);
+      // Minimapa orientat segons la marxa: la direcció de l'ambulància (o del TES) sempre amunt, i més a prop.
+      const me = foot || car, cw = canvas.width, ch = canvas.height, Z2 = 2.4, cx = cw / 2, cy = ch * .62;
+      const th = -Math.PI / 2 - Math.atan2(Math.cos(me.h), Math.sin(me.h)), C = Math.cos(th), S = Math.sin(th);
+      const tp = (x, z) => { const dx = (X(x) - X(me.x)) * Z2, dz = (Z(z) - Z(me.z)) * Z2; return [cx + dx * C - dz * S, cy + dx * S + dz * C]; };
+      g.fillStyle = '#2a2f3a'; g.fillRect(0, 0, cw, ch);
+      g.save(); g.translate(cx, cy); g.rotate(th); g.scale(Z2, Z2); g.translate(-X(me.x), -Z(me.z)); g.drawImage(base, 0, 0); g.restore();
       if (route && route.length > 1) {
-        g.strokeStyle = '#4fc3ff'; g.lineWidth = Math.max(2.5, 3 * sc * 3); g.lineJoin = 'round'; g.setLineDash([]);
-        g.beginPath(); route.forEach(([x, z], k) => k ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.stroke();
+        g.strokeStyle = '#4fc3ff'; g.lineWidth = Math.max(3, 3 * sc * 3 * 1.4); g.lineJoin = g.lineCap = 'round';
+        g.beginPath(); route.forEach(([x, z], k) => { const [a, b] = tp(x, z); k ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke();
       }
+      const r0 = Math.max(9, 8 * sc * 3 * 1.3);
       incidents.forEach(i => {
-        const pulse = 1 + .25 * Math.sin(t * 5);
-        g.fillStyle = i.urgent ? '#ff5252' : '#ff9a3d'; g.strokeStyle = '#fff'; g.lineWidth = 1.5;
-        g.beginPath(); g.arc(X(i.x), Z(i.z), 8 * sc * 3 * (i.sel ? pulse : 1), 0, 7); g.fill(); g.stroke();
-        g.fillStyle = '#fff'; g.font = `bold ${Math.max(9, 10 * sc * 3)}px DM Sans`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i.n), X(i.x), Z(i.z) + .5);
+        const [a, b] = tp(i.x, i.z), pulse = 1 + .25 * Math.sin(t * 5);
+        // Si queda fora del minimapa, s'enganxa a la vora (indica la direcció).
+        const ax = Math.max(r0 + 2, Math.min(cw - r0 - 2, a)), by = Math.max(r0 + 2, Math.min(ch - r0 - 2, b));
+        g.fillStyle = i.urgent ? '#ff5252' : '#ff9a3d'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+        g.beginPath(); g.arc(ax, by, r0 * (i.sel ? pulse : 1), 0, 7); g.fill(); g.stroke();
+        g.fillStyle = '#fff'; g.font = `bold ${Math.round(r0 * 1.1)}px DM Sans`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i.n), ax, by + .5);
       });
-      if (foot) { g.fillStyle = '#d7f000'; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.arc(X(foot.x), Z(foot.z), Math.max(4, 4.5 * sc * 3), 0, 7); g.fill(); g.stroke(); }
-      g.save(); g.translate(X(car.x), Z(car.z)); g.rotate(-car.h + Math.PI);
-      const s = Math.max(5, 7 * sc * 3); g.fillStyle = '#f2d21b'; g.strokeStyle = '#111'; g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(0, -s * 1.3); g.lineTo(s, s); g.lineTo(0, s * .5); g.lineTo(-s, s); g.closePath(); g.fill(); g.stroke(); g.restore();
+      const [hx, hy] = tp(HOSPITAL.x, HOSPITAL.z);
+      if (hx < 0 || hx > cw || hy < 0 || hy > ch) { const ax = Math.max(12, Math.min(cw - 12, hx)), by = Math.max(12, Math.min(ch - 12, hy)); g.fillStyle = '#2e7d32'; g.beginPath(); g.arc(ax, by, 10, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(ax - 2, by - 6, 4, 12); g.fillRect(ax - 6, by - 2, 12, 4); }
+      const arrow = (x, y, rot, col, s) => { g.save(); g.translate(x, y); g.rotate(rot); g.fillStyle = col; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -s * 1.3); g.lineTo(s, s); g.lineTo(0, s * .5); g.lineTo(-s, s); g.closePath(); g.fill(); g.stroke(); g.restore(); };
+      const s = Math.max(7, 8 * sc * 3);
+      if (foot) { const [a, b] = tp(car.x, car.z); arrow(a, b, th + Math.atan2(Math.cos(car.h), Math.sin(car.h)) + Math.PI / 2, '#f2d21b', s * .8); }
+      arrow(cx, cy, 0, foot ? '#d7f000' : '#f2d21b', s);
+      // Brúixola: on és el nord.
+      const nr = Math.min(cw, ch) * .1, nx = cw - nr - 8, ny = nr + 8;
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(nx, ny, nr, 0, 7); g.fill();
+      g.fillStyle = '#ff5a4f'; g.font = `bold ${Math.round(nr * .8)}px DM Sans`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('N', nx + S * nr * .55, ny - C * nr * .55);
     },
     dispose() { ro.disconnect(); }
   };

@@ -1,5 +1,5 @@
 // Puntuació (spec 003 · Avaluació): 100 punts → nota = 1 + 9 × punts / 100. Funció pura.
-import { startRef, contactRef, colorScore, pathScore, CONTACT_NAMES, STEP_NAMES } from './triage/start.js';
+import { startRef, contactRef, colorScore, pathScore, maneuverScore, CONTACT_NAMES, STEP_NAMES } from './triage/start.js';
 import { COLORS, ZONES, TAGS } from '../data/scenario.js';
 
 const r1 = n => Math.round(n * 10) / 10;
@@ -31,8 +31,10 @@ export function evaluate(g) {
     const cWant = v.lost && cGot === 'cobreix' && (v.lostAt == null || v.contact.at == null || v.contact.at >= v.lostAt) ? 'cobreix' : cRef;
     const atTriage = v.triage?.vitAt || v.vit;
     const ref = startRef(atTriage);
-    const cs = v.triage?.color ? colorScore(ref.color, v.triage.color) : { v: 0, kind: 'none' };
-    const ps = v.triage?.color ? pathScore(atTriage, v.triage.steps || [], v.triage.rrEst) : { v: 0, notes: [] };
+    const cs0 = v.triage?.color ? colorScore(ref.color, v.triage.color) : { v: 0, kind: 'none' };
+    const cs = v.triage?.hint ? { ...cs0, v: cs0.v * .8 } : cs0; // la pista (esquema START) compta menys
+    // F5: maniobres immediates a bord (partides antigues: camí de l'algoritme al box).
+    const ps = !v.triage?.color ? { v: 0, notes: [] } : v.triage.man ? maneuverScore(v, atTriage, v.triage.man) : pathScore(atTriage, v.triage.steps || [], v.triage.rrEst);
     const initRed = startRef(vit0).color === 'red';
     const onTime = initRed ? !!(v.deliveredAt && (!v.deadline || v.deliveredAt <= v.deadline)) : null;
     const notes = [], refs = [];
@@ -43,6 +45,7 @@ export function evaluate(g) {
     if (cs.kind === 'under') N(`Infratriatge: ${COLORS[v.triage.color].n.toUpperCase()} quan era ${COLORS[ref.color].n.toUpperCase()}. ${ref.why}`, '30–31');
     if (cs.kind === 'over') N(`Sobretriatge: ${COLORS[v.triage.color].n.toUpperCase()} quan era ${COLORS[ref.color].n.toUpperCase()}. ${ref.why}`, '30–31');
     ps.notes.forEach(n => N(n, '30–31'));
+    if (v.triage?.hint) N('Has fet servir la pista (esquema START): aquest triatge compta una mica menys.', '30–31');
     if (v.triage?.color && v.triage.zone !== COLORS[v.triage.color].zone) N(`Zona: «${ZONES[v.triage.zone] || '—'}»; el color ${COLORS[v.triage.color].n} va a «${ZONES[COLORS[v.triage.color].zone]}».`, '32 i 38–39');
     if (v.triage?.color && v.triage.tag === 'roba') N('La polsera va al canell o al turmell, mai a la roba: es pot perdre durant l\'evacuació.', '32');
     if (v.needsRetriage) {
@@ -65,7 +68,7 @@ export function evaluate(g) {
   // Retriatge (F2): només compta si algun pacient ha empitjorat al PMA.
   const needRe = V.filter(v => v.needsRetriage);
   const reOk = needRe.length ? needRe.filter(v => v.retriage && v.retriage.color === startRef(v.retriage.vitAt).color).length / needRe.length : null;
-  const res = mean([contactOk, zoneOk, tagOk, redOk, ...(reOk === null ? [] : [reOk])]);
+  const res = mean([contactOk, tagOk, redOk, ...(reOk === null ? [] : [reOk])]); // la zona ara la posa el PMA segons el color
   const attended = V.length ? rows.filter(r => r.cGot).length / V.length : 0;
   const sf = g.safety || {};
   const safety = Math.max(0, 10 - 3 * (sf.redZone || 0) - .5 * (sf.crashes || 0)) / 10 * attended;
@@ -75,7 +78,7 @@ export function evaluate(g) {
 
   const blocks = [
     { k: 'acc', n: 'Precisió del triatge', max: 45, f: acc },
-    { k: 'path', n: 'Camí de l\'algoritme', max: 15, f: path },
+    { k: 'path', n: 'Maniobres immediates', max: 15, f: path },
     { k: 'res', n: 'Gestió de recursos', max: 15, f: res },
     { k: 'safe', n: 'Seguretat i escena', max: 10, f: safety },
     { k: 'time', n: 'Temps de triatge', max: 15, f: time }

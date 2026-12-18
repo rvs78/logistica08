@@ -4,7 +4,7 @@ import { START_POS, COLORS, COLOR_KEYS, ZONES, INCIDENTS, UNIFORM, AVATARS, UNIT
 import { hash, buildVictims, contactRef, CONTACT_NAMES } from './triage/start.js';
 import { evaluate } from './eval.js';
 import { startPlay, clockOf, FAST } from './play.js';
-import { openBox } from './triage/box.js';
+import { openAttend } from './triage/card.js';
 import { hasWebGL } from './world/game.js';
 import { preloadAssets } from './world/materials.js';
 import { playIntro, mapBackdrop, reducedMotion } from './intro.js';
@@ -202,7 +202,7 @@ function avatarSVG(k) {
 }
 
 /* ---------------- Briefing ---------------- */
-const BLOCKS = [['Precisió del triatge', 'color correcte; l\'infratriatge resta el doble que el sobretriatge', 45], ['Camí de l\'algoritme', 'passos necessaris, en ordre i sense passos de més', 15], ['Gestió de recursos', 'primer contacte, zona, polsera i vermells a temps', 15], ['Seguretat i escena', 'zona vermella i xocs', 10], ['Temps de triatge', 'menys de 60 s per víctima (ideal 30 s)', 15]];
+const BLOCKS = [['Precisió del triatge', 'color correcte; l\'infratriatge resta el doble que el sobretriatge', 45], ['Maniobres immediates', 'les que calen (via aèria, hemorràgia, PLS) i cap de sobres; en una catàstrofe no es fa RCP', 15], ['Gestió de recursos', 'primer contacte, polsera, vermells a temps i retriatge', 15], ['Seguretat i escena', 'zona vermella i xocs', 10], ['Temps de triatge', 'menys de 60 s per víctima (ideal 30 s)', 15]];
 function briefHTML() {
   return `<div class="intro">
     <section class="case">
@@ -217,14 +217,14 @@ function briefHTML() {
         <li><b>Respon les trucades del CECOS</b> (<kbd>R</kbd>): l'avís no apareix al mapa fins que el respons.</li>
         <li><b>Condueix</b> fins a l'avís (ruta blava del minimapa). Si una rèplica talla un carrer, el GPS recalcula. No entris a la <b>zona vermella</b>: només hi treballen els Bombers.</li>
         <li><b>Baixa de l'ambulància</b> (<kbd>F</kbd>) i acosta't a peu a les víctimes. <b>Primer contacte</b>: demana-li que camini i mira si respira (obre la via aèria si no respira). Decideix: punt de trobada, llitera i ambulància (ha de ser a menys de 30 m; capacitat 2) o cobrir i comunicar.</li>
-        <li><b>Hospital de campanya de les Glòries</b>: atura't a l'anell verd i descarrega al <b>PMA</b> (Punt Mèdic Avançat).</li>
-        <li><b>Box de triatge (START)</b>: les constants només apareixen quan les mesures. Compta tu les respiracions. Tria el color, la zona del PMA i on poses la polsera. Si un groc empitjora, el PMA et demana <b>retriatge</b>.</li>
+        <li><b>Atenció a bord</b>: dins l'ambulància, fes només les maniobres immediates que calguin (obrir la via aèria, comprimir una hemorràgia, PLS). Quan premis <b>Envia a l'Hospital de Campanya</b> veuràs la fitxa amb l'estat de la víctima: aplica START, tria el <b>color</b> i on poses la <b>polsera</b>.</li>
+        <li><b>Hospital de campanya de les Glòries</b>: atura't a l'anell verd i lliura les víctimes al <b>PMA</b> (Punt Mèdic Avançat). Si un groc empitjora, el PMA et demana <b>retriatge</b>.</li>
         <li><b>Balanç</b>: nota, matriu de triatge, errors explicats i informe PDF per a Classroom.</li>
       </ol>
     </section>
     <section class="keys">
       <h3>${ic('keyboard')} Controls</h3>
-      <ul><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o fletxes: conduir / caminar · <kbd>Maj</kbd>: córrer</li><li><kbd>Espai</kbd>: frenar · <kbd>F</kbd>: baixar / pujar a l'ambulància</li><li><kbd>E</kbd>: atendre l'avís / descarregar / retriatge · <kbd>R</kbd>: respondre la trucada</li><li><kbd>H</kbd>: sirena · <kbd>M</kbd>: so</li><li>Pantalla tàctil: botons a les cantonades</li></ul>
+      <ul><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o fletxes: conduir / caminar · <kbd>Maj</kbd>: córrer</li><li><kbd>Espai</kbd>: frenar · <kbd>F</kbd>: baixar / pujar a l'ambulància</li><li><kbd>E</kbd>: atendre l'avís / descarregar / retriatge · <kbd>R</kbd>: respondre la trucada</li><li><kbd>H</kbd>: sirena · <kbd>M</kbd>: so · <kbd>V</kbd>: vista de cabina / darrere l'ambulància</li><li>Pantalla tàctil: botons a les cantonades</li></ul>
     </section>
     <section>
       <h3>${ic('chart-bar')} Puntuació (nota = 1 + 9 × punts / 100)</h3>
@@ -253,7 +253,7 @@ function briefScreen() {
         <article class="mcard"><p class="mk">Missió</p><p>Respon el <b>CECOS</b>, baixa a peu a cada avís, fes el primer contacte i porta les víctimes al <b>PMA de les Glòries</b> per fer-hi el triatge START.</p></article>
         <article class="mcard"><p class="mk">Atenció</p><p>El <b>CECAT</b> avisa de rèpliques i carrers tallats. No entris a la zona vermella. Els vermells tenen poc temps.</p></article>
         <ul class="legend" aria-label="Controls">
-          <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> conduir / caminar</li><li><kbd>F</kbd> baixar / pujar</li><li><kbd>E</kbd> atendre</li><li><kbd>R</kbd> respondre</li><li><kbd>H</kbd> sirena</li>
+          <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> conduir / caminar</li><li><kbd>F</kbd> baixar / pujar</li><li><kbd>E</kbd> atendre</li><li><kbd>R</kbd> respondre</li><li><kbd>H</kbd> sirena</li><li><kbd>V</kbd> vista</li>
         </ul>
       </div>
     </div>
@@ -306,12 +306,12 @@ function finishGame() {
   s.attempts.push({ at: Date.now(), n: g.n, grade: r.grade, total: r.total, secs: Math.round(g.t), stats: r.stats, game: g });
   s.game = null; s.view = 'result'; save(); render();
 }
-// Sense WebGL: les víctimes que s'han de traslladar passen directament al box (el primer contacte es dona per fet).
+// Sense WebGL: les víctimes que s'han de traslladar passen directament a l'atenció a bord (el primer contacte es dona per fet).
 function triageOnly() {
   const g = s.game;
   g.victims.forEach(v => { const d = contactRef(v.vit); v.contact = { decision: d, steps: ['walk', 'breath'], auto: true }; v.status = d === 'carrega' ? 'hospital' : d; v.deliveredAt = 1; });
   const list = g.victims.filter(v => v.status === 'hospital');
-  openBox(document.body, list, { g, fast: FAST, clock: () => clockOf(g.t), onDone: v => { v.status = 'done'; save(); }, onClose: () => finishGame() });
+  openAttend(document.body, list, { g, clock: () => clockOf(g.t), avatar: g.avatar, models: MODELS, onDone: v => { v.status = 'done'; save(); }, onClose: () => finishGame() });
 }
 
 /* ---------------- Balanç ---------------- */

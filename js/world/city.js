@@ -5,36 +5,13 @@ import { mergeGeometries } from '../../vendor/addons/utils/BufferGeometryUtils.j
 import { BLOCK, STREET, P, CHAMFER, COLS, ROWS, SAGRADA, GLORIES, HOSPITAL, RED_ZONE, INCIDENTS } from '../../data/scenario.js';
 import { rng } from '../triage/start.js';
 import { instance, victimModel } from './models.js';
+import { canvasTex, FACADE_STYLES, facadeStyleTex, shopAtlases } from './materials.js';
+import { buildProps, Batch, carGeometry, busGeometry, mat4 } from './props.js';
+import { createTraffic, laneDistance } from './traffic.js';
 
 const H = BLOCK / 2, DEPTH = 19;
 
-/* ---------- Textures fetes amb canvas (sense fitxers) ---------- */
-function canvasTex(w, h, draw, repeat = true) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-// Una «unitat» de façana: 4 obertures × 1 planta (12 m × 3,2 m).
-function facadeTex(base, r, plaster) {
-  return canvasTex(512, 144, (g, w, h) => {
-    g.fillStyle = base; g.fillRect(0, 0, w, h);
-    if (plaster) { g.globalCompositeOperation = 'multiply'; g.globalAlpha = .9; const sx = r() * (plaster.width - 340); g.drawImage(plaster, sx, 0, 340, 96, 0, 0, w, h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
-    else for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(0,0,0,${r() * .05})`; g.fillRect(r() * w, r() * h, 2, 2); }
-    g.save(); g.scale(2, 2); w /= 2; h /= 2;
-    g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, h - 6, w, 3); // imposta
-    for (let k = 0; k < 4; k++) {
-      const x = 14 + k * 64, open = r() < .25;
-      g.fillStyle = '#2a2f38'; g.fillRect(x, 14, 34, 46);                // obertura
-      g.fillStyle = open ? '#4b5260' : (r() < .5 ? '#6f8a6a' : '#8a6f52'); // persiana
-      g.fillRect(x + 2, 16, 30, open ? 14 : 42);
-      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x - 4, 58, 42, 4);       // balcó
-      g.fillStyle = '#3b3b3b'; for (let b = 0; b < 8; b++) g.fillRect(x - 3 + b * 5.3, 50, 1.4, 8);
-      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x - 2, 11, 38, 2); // llinda
-    }
-    g.restore();
-  });
-}
+/* ---------- Textures fetes amb canvas (sense fitxers; les de façana i aparadors són a materials.js) ---------- */
 function asphaltTex() {
   return canvasTex(512, 512, (g, w, h) => {
     g.fillStyle = '#3a3d42'; g.fillRect(0, 0, w, h);
@@ -79,12 +56,37 @@ export function buildCity(scene, { seed = 1, quality = 'mid', mats = null, model
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), groundMat);
   ground.rotation.x = -Math.PI / 2; ground.position.set(COLS * P / 2, 0, ROWS * P / 2); ground.receiveShadow = true; scene.add(ground);
 
-  const palettes = ['#c9b79c', '#d6c3a5', '#bfa98a', '#cdb99a', '#b8a284', '#d9c9ae', '#c4ab8c'];
+  // Façanes: Eixample modernista (amb balcons o tribunes), esquerdades, blocs dels 70 i oficines amb mur cortina.
   const plaster = mats?.plasterImg || [];
-  const facadeMats = palettes.map((c, k) => mats?.pbr
-    ? new THREE.MeshStandardMaterial({ map: facadeTex(c, r, plaster[k % plaster.length]), normalMap: mats.plasterNor[k % 3] || null, normalScale: new THREE.Vector2(.6, .6), roughness: .92, metalness: 0 })
-    : new THREE.MeshLambertMaterial({ map: facadeTex(c, r, plaster[k % plaster.length]) }));
+  const facadeMats = FACADE_STYLES.map((st, k) => {
+    const map = facadeStyleTex(st, r, plaster[k % Math.max(1, plaster.length)]);
+    map.repeat.set(.5, .5); map.offset.set(0, .3125); // rajola de 2 × 2 unitats; les plantes comencen a 4,4 m (sobre els aparadors)
+    if (st.style === 'office') return mats?.pbr ? new THREE.MeshStandardMaterial({ map, roughness: .22, metalness: .55 }) : new THREE.MeshLambertMaterial({ map });
+    return mats?.pbr
+      ? new THREE.MeshStandardMaterial({ map, normalMap: st.style === 'block' ? null : mats.plasterNor[k % 3] || null, normalScale: new THREE.Vector2(.6, .6), roughness: .92, metalness: 0 })
+      : new THREE.MeshLambertMaterial({ map });
+  });
   facadeMats.forEach(m => { if (m.normalMap) m.normalMap.repeat.set(1, 1); });
+  const pickStyle = damaged => { const u = r(), two = k => k + Math.floor(r() * 2); if (damaged) return two(5); if (u < .55) return Math.floor(r() * 5); if (u < .66) return two(5); if (u < .84) return two(7); return two(9); };
+  // Aparadors de planta baixa (3 atles): botigues, portals d'escala, locals en lloguer i persianes abaixades.
+  const shopA = shopAtlases(r);
+  const shopMats = shopA.texs.map(map => mats?.pbr ? new THREE.MeshStandardMaterial({ map, roughness: .55, metalness: .05 }) : new THREE.MeshLambertMaterial({ map }));
+  const shops = []; const batch = new Batch();
+  const NSH = 12, cellOf = (i, dmg) => shopA.cells[i + (dmg ? NSH : 0)];
+  const pickCell = (dmg, office) => {
+    const u = r();
+    if (u < .08) return shopA.cells[2 * NSH + 2];                         // es lloga
+    if (u < .17) return shopA.cells[2 * NSH + 3 + (r() < .5 ? 0 : 1)];   // persiana abaixada
+    if (dmg && u < .24) return shopA.cells[2 * NSH + 5];                 // tancat per emergència
+    if (office && r() < .55) return cellOf(r() < .5 ? 9 : 10, dmg);      // banc o oficines
+    return cellOf(Math.floor(r() * NSH), dmg);
+  };
+  const shopQuad = (x, z, ry, w, cell, inPlay) => {
+    const g = new THREE.PlaneGeometry(w, 4.4), uv = g.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) ? cell.u1 : cell.u0, uv.getY(k) ? cell.v1 : cell.v0);
+    batch.put('shop' + cell.atlas, g, mat4(x, 2.2, z, ry));
+    shops.push({ x, z, ry, w, cell, inPlay });
+  };
   const roofMat = mats?.roof?.map ? mats.roof : new THREE.MeshLambertMaterial({ color: '#a2604a' }); // terrats de rajola
   let walkMat = new THREE.MeshLambertMaterial({ color: '#a9a69f' });
   if (mats?.paving?.map) { walkMat = mats.paving; walkMat.color = new THREE.Color('#d8d4cc'); for (const k of ['map', 'normalMap', 'roughnessMap']) walkMat[k]?.repeat.set(1 / 2.2, 1 / 2.2); }
@@ -108,18 +110,38 @@ export function buildCity(scene, { seed = 1, quality = 'mid', mats = null, model
       { x: cx, z: cz - H + DEPTH / 2, ry: 0, len: L }, { x: cx, z: cz + H - DEPTH / 2, ry: 0, len: L },
       { x: cx - H + DEPTH / 2, z: cz, ry: Math.PI / 2, len: L }, { x: cx + H - DEPTH / 2, z: cz, ry: Math.PI / 2, len: L }
     ];
-    const cl = CHAMFER * Math.SQRT2, off = H - CHAMFER / 2 - DEPTH * .35;
-    [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => sides.push({ x: cx + sx * off, z: cz + sz * off, ry: sx * sz > 0 ? -Math.PI / 4 : Math.PI / 4, len: cl + DEPTH * .9 }));
+    const cl = CHAMFER * Math.SQRT2, off = (2 * H - CHAMFER - DEPTH * Math.SQRT2) / 2 - .05;
+    // Xamfrans: la cara exterior del bloc coincideix amb la línia del xamfrà (llargada = cl; abans el bloc anava en radial i sobresortia).
+    [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => sides.push({ x: cx + sx * off, z: cz + sz * off, ry: sx * sz > 0 ? Math.PI / 4 : -Math.PI / 4, len: cl }));
     sides.forEach((s, k) => {
       let hgt = 17 + Math.floor(r() * 4) * 3.2;
       // Danys del terratrèmol: alguns trams més baixos i amb runa.
       const damaged = inPlay && r() < .07;
       if (damaged) hgt *= .55;
+      const st = pickStyle(damaged), office = FACADE_STYLES[st].style === 'office';
+      if (office && !damaged) hgt += 6.4;
       const g = boxUV(new THREE.BoxGeometry(s.len, hgt, DEPTH), s.len, hgt, DEPTH);
       g.rotateY(s.ry); g.translate(s.x, hgt / 2, s.z);
-      byMat[Math.floor(r() * facadeMats.length)].push(g);
+      byMat[st].push(g);
+      // Aparadors a la façana exterior (8 locals per costat, 2 al xamfrà).
+      {
+        const dx = s.x - cx, dz = s.z - cz, n = Math.hypot(dx, dz) || 1, nx = dx / n, nz = dz / n, ry = Math.atan2(nx, nz), tx = Math.cos(ry), tz = -Math.sin(ry);
+        const fx = s.x + nx * (DEPTH / 2 + .07), fz = s.z + nz * (DEPTH / 2 + .07), chamf = k >= 4;
+        const units = chamf ? 2 : 8, w = chamf ? CHAMFER * Math.SQRT2 / 2 : s.len / 8, portal = chamf ? -1 : 2 + Math.floor(r() * 4);
+        const dmg = damaged || (inPlay && r() < .22);
+        for (let u = 0; u < units; u++) {
+          const a = (u - (units - 1) / 2) * w;
+          const cell = u === portal ? shopA.cells[2 * NSH + (r() < .5 ? 0 : 1)] : pickCell(dmg && r() < (damaged ? .9 : .45), office);
+          shopQuad(fx + tx * a, fz + tz * a, ry, w - .02, cell, inPlay);
+        }
+      }
       const rf = boxUV(new THREE.BoxGeometry(s.len - .6, .6, DEPTH - .6), (s.len - .6) / 1.2, .6, (DEPTH - .6) / 1.2); rf.rotateY(s.ry); rf.translate(s.x, hgt + .3, s.z); roofs.push(rf);
-      if (damaged) { const dx = s.x - cx, dz = s.z - cz, n = Math.hypot(dx, dz) || 1, o = DEPTH / 2 + 3; rubble.push({ x: s.x + dx / n * o, z: s.z + dz / n * o, n: 10 }); }
+      if (damaged) {
+        const dx = s.x - cx, dz = s.z - cz, n = Math.hypot(dx, dz) || 1;
+        let o = DEPTH / 2 + 3, sp = 5;
+        if (laneDistance(s.x + dx / n * o, s.z + dz / n * o) < sp * .9 + 1.7) { o = DEPTH / 2 + 1; sp = 2.6; } // no envaeix els carrils del trànsit
+        rubble.push({ x: s.x + dx / n * o, z: s.z + dz / n * o, n: 10, sp });
+      }
     });
   }
   const add = (geos, mat, cast = true) => { if (!geos.length) return null; const m = new THREE.Mesh(mergeGeometries(geos), mat); m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m; };
@@ -140,27 +162,21 @@ export function buildCity(scene, { seed = 1, quality = 'mid', mats = null, model
 
   sagradaFamilia(scene, blockCenter(SAGRADA.col, SAGRADA.row));
   const hospital = gloriesHospital(scene, anim);
-  redZone(scene, colliders, anim, r, models, mixers);
+  redZone(scene, colliders, anim, r, models, mixers, batch);
 
-  // Runa i cotxes abandonats (obstacles circulars).
-  const debrisGeo = [], debrisMat = mats?.rubble?.map ? mats.rubble : new THREE.MeshLambertMaterial({ color: '#9b9186' });
-  const pile = (x, z, n, spread = 4, size = 1.4) => {
-    for (let k = 0; k < n; k++) { const s = size * (.5 + r()); const g = new THREE.DodecahedronGeometry(s, 0); g.rotateY(r() * 3); g.translate(x + (r() - .5) * spread * 2, s * .5, z + (r() - .5) * spread * 2); debrisGeo.push(g); }
-    colliders.circles.push({ x, z, r: spread * .9 });
+  // Runa (obstacles circulars). Els cotxes abandonats, contenidors i la resta de mobiliari són a props.js.
+  const debrisMat = mats?.rubble?.map ? mats.rubble : new THREE.MeshLambertMaterial({ color: '#9b9186' });
+  const dodeca = [.5, 1].map(s => new THREE.DodecahedronGeometry(s, 0));
+  const pile = (x, z, n, spread = 4, size = 1.4, collide = true) => {
+    for (let k = 0; k < n; k++) { const s = size * (.5 + r()); batch.put('rubble', dodeca[1], mat4(x + (r() - .5) * spread * 2, s * .45, z + (r() - .5) * spread * 2, r() * 6, r() * 2, 0, s, s * (.6 + r() * .4), s)); }
+    if (collide) colliders.circles.push({ x, z, r: spread * .9 });
   };
-  rubble.forEach(rb => pile(rb.x, rb.z, rb.n, 5)); // runa davant de les façanes danyades, cap al carrer
-  const carCols = ['#2b4c7e', '#8b1e1e', '#d9d9d9', '#3d3d3d', '#5e7f3a', '#c9a227'];
-  const carsGeo = carCols.map(() => []);
+  rubble.forEach(rb => pile(rb.x, rb.z, rb.n, rb.sp)); // runa davant de les façanes danyades, cap al carrer
+  const crushedGeo = ['#2b4c7e', '#8b1e1e', '#d9d9d9', '#3d3d3d'].map(c => carGeometry(c, .4));
   const car = (x, z, rot, crushed = false) => {
-    const g = new THREE.BoxGeometry(1.9, crushed ? .9 : 1.45, 4.3); g.rotateY(rot); g.translate(x, crushed ? .45 : .72, z);
-    carsGeo[Math.floor(r() * carCols.length)].push(g); colliders.circles.push({ x, z, r: 2.3 });
+    batch.put('vc', crushedGeo[Math.floor(r() * crushedGeo.length)], mat4(x, 0, z, rot, 0, crushed ? (r() - .5) * .2 : 0, 1, crushed ? .6 : 1, 1));
+    colliders.circles.push({ x, z, r: 2.3 });
   };
-  // Cotxes abandonats a la calçada (pocs, perquè es pugui circular).
-  for (let n = 0; n < 26; n++) {
-    const vert = r() < .5, line = Math.floor(r() * (vert ? COLS + 1 : ROWS + 1)), along = (Math.floor(r() * (vert ? ROWS : COLS)) + .25 + r() * .5) * P;
-    const side = r() < .5 ? -3 : 3;
-    if (vert) car(line * P + side, along, r() * .3 - .15); else car(along, line * P + side, Math.PI / 2 + r() * .3 - .15);
-  }
   // Escenari de cada avís.
   const incidents = {};
   INCIDENTS.forEach(inc => {
@@ -189,9 +205,24 @@ export function buildCity(scene, { seed = 1, quality = 'mid', mats = null, model
     incidents[inc.id] = { grp, beacon, ring, figs };
     anim.push(t => { beacon.material.opacity = .14 + .1 * Math.sin(t * 3); ring.scale.setScalar(1 + .08 * Math.sin(t * 3)); });
   });
-  if (debrisGeo.length) add(debrisGeo, debrisMat);
-  carsGeo.forEach((g, k) => add(g, new THREE.MeshLambertMaterial({ color: carCols[k] })));
-  return { colliders, anim, incidents, hospital, mixers };
+  // Mobiliari urbà, ambient del terratrèmol i gent.
+  const vcMat = mats?.pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: .05 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
+  const batchMats = { vc: vcMat, rubble: debrisMat };
+  shopMats.forEach((m, k) => { batchMats['shop' + k] = m; });
+  const crowd = buildProps(scene, { r, quality, colliders, mats, models, anim, batch, shops, batchMats, debris: pile });
+  batch.build(scene, batchMats, { cast: { vc: quality !== 'low', rubble: true } });
+  // Trànsit civil (cotxes i autobusos en bucles fixos).
+  const traffic = createTraffic(scene, { colliders, quality, geos: { car: carGeometry('#ffffff'), bus: busGeometry() }, mat: vcMat });
+  const actors = [{ x: 0, z: 0, r: 2.6 }, { x: 0, z: 0, r: .8 }];
+  const life = {
+    traffic, crowd,
+    update(dt, car, walker = null) {
+      actors[0].x = car.x; actors[0].z = car.z; actors.length = 1;
+      if (walker) { actors[1] = actors[1] || { r: .8 }; actors[1].x = walker.x; actors[1].z = walker.z; actors[1].r = .8; actors.length = 2; }
+      traffic.update(dt, actors); crowd.update(dt, car, walker);
+    }
+  };
+  return { colliders, anim, incidents, hospital, mixers, life };
 }
 
 /* ---------- Figures ---------- */
@@ -252,7 +283,7 @@ function gloriesHospital(scene, anim) {
   return { group: g, dock };
 }
 
-function redZone(scene, colliders, anim, r, models, mixers) {
+function redZone(scene, colliders, anim, r, models, mixers, batch) {
   const z = RED_ZONE, tapeM = new THREE.MeshBasicMaterial({ map: tapeTex() });
   tapeM.map.repeat.set(4, 1);
   for (const x of [z.x0 - 2, z.x1 + 2]) {
@@ -268,8 +299,8 @@ function redZone(scene, colliders, anim, r, models, mixers) {
     if (m) { m.play(k % 2 ? 'walk' : 'idle'); m.mixer && mixers.push(m.mixer); b.rotation.y = k * 1.3; }
     b.position.set(cx - 10 + k * 6, 0, cz - 3 + (k % 2) * 4); scene.add(b);
   }
-  const mat = new THREE.MeshLambertMaterial({ color: '#8f8579' });
-  for (let k = 0; k < 40; k++) { const s = 1 + r() * 2.2; const d = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), mat); d.position.set(cx + 8 + (r() - .5) * 40, s * .4, z.z0 - 2 + r() * 10); d.castShadow = true; scene.add(d); }
+  const dd = new THREE.DodecahedronGeometry(1, 0);
+  for (let k = 0; k < 40; k++) { const s = 1 + r() * 2.2; batch.put('rubble', dd, mat4(cx + 8 + (r() - .5) * 40, s * .4, z.z0 - 2 + r() * 10, r() * 6, 0, 0, s)); }
   const lbl = labelSprite('ZONA VERMELLA · NOMÉS RESCAT', '#ffffff', '#c62828'); lbl.position.set(cx, 8, cz); lbl.scale.set(36, 4.5, 1); scene.add(lbl);
   // Llums dels Bombers
   const light = new THREE.Mesh(new THREE.BoxGeometry(2, .4, .5), new THREE.MeshBasicMaterial({ color: '#1e88e5' })); light.position.set(cx - 30, 3.5, cz + 2); scene.add(light);

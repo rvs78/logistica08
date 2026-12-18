@@ -1,7 +1,7 @@
 // Informe PDF (REQ-09) amb jsPDF: nota, blocs, matriu, víctima per víctima, ràdio i intents.
 import { APP_NAME, ACTIVITY, MODULE, COURSE, GROUP, RA, SCHOOL, AUTHOR } from './config.js';
 import { COLORS, COLOR_KEYS, ZONES, INCIDENTS, TAGS } from '../data/scenario.js';
-import { CONTACT_NAMES, STEP_NAMES, hash } from './triage/start.js';
+import { CONTACT_NAMES, STEP_NAMES, MANEUVERS, hash } from './triage/start.js';
 import { timeline, rowSummary, drawRouteMap } from './debrief.js';
 import { CANVA } from './config.js';
 
@@ -55,7 +55,7 @@ export async function buildReport(s, a, r, { K = 1 } = {}) {
   const sx = M + 58, sw = CW - 58; let by = y + 3;
   r.blocks.forEach(b => { set(8.8, 'normal', INK); doc.text(t(b.n), sx, by); set(8.8, 'bold', NAVY); doc.text(`${dec(b.pts)} / ${b.max}  ·  ${b.pct} %`, sx + sw, by, { align: 'right' }); bar(sx, by + 1.9, sw, 2.2, b.pct, colorPct(b.pct)); by += 7.8; });
   y = 104;
-  para('Nota = 1 + 9 × punts / 100. Precisió (45): encert 1, sobretriatge 0,5, infratriatge 0. Camí (15): passos START necessaris, en ordre, sense passos de més. Recursos (15): primer contacte, zona, polsera i víctimes vermelles a temps. Seguretat (10): zona vermella i xocs. Temps (15): temps mitjà de triatge.', 8, MUTED);
+  para('Nota = 1 + 9 × punts / 100. Precisió (45): encert 1, sobretriatge 0,5, infratriatge 0. Maniobres (15): les immediates que calen i cap de sobres (en una catàstrofe no es fa RCP). Recursos (15): primer contacte, polsera, víctimes vermelles a temps i retriatge. Seguretat (10): zona vermella i xocs. Temps (15): temps mitjà de triatge.', 8, MUTED);
   title('Estadístiques', 11.5);
   const st = r.stats;
   const stats = [['Víctimes ateses', `${st.attended} / ${st.victims}`], ['Triades a l\'hospital', `${st.triaged} / ${st.hospNeeded}`], ['Encerts de color', String(st.correct)], ['Infratriatges', String(st.under)], ['Sobretriatges', String(st.over)], ['Vermells a temps', `${st.saved} / ${st.reds}`], ['Retriatges fets', String(st.retriage)], ['Temps mitjà de triatge', `${st.tAvg} s`], ['Entrades a zona vermella', String(st.redZone)], ['Xocs', String(st.crashes)]];
@@ -97,7 +97,7 @@ export async function buildReport(s, a, r, { K = 1 } = {}) {
       set(7.4, 'bold', CASE); doc.text(String(row.n), M, yy + 1); set(7.4, 'normal', INK); doc.text(t(row.who.length > 27 ? row.who.slice(0, 26) + '…' : row.who), M + 4, yy + 1);
       doc.setLineDashPattern([.8, .8], 0); doc.setDrawColor(150, 156, 170); doc.setLineWidth(.5); doc.line(X(row.called), yy, X(row.contact ?? tl.end), yy); doc.setLineDashPattern([], 0);
       if (row.loaded != null) { doc.setDrawColor(230, 196, 0); doc.setLineWidth(1.8); doc.line(X(row.loaded), yy, X(row.arrived ?? tl.end), yy); }
-      if (row.arrived != null) { doc.setDrawColor(47, 123, 255); doc.setLineWidth(1.8); doc.line(X(row.arrived), yy, X(row.triage ?? tl.end), yy); }
+      if (row.arrived != null && (row.triage == null || row.triage > row.arrived)) { doc.setDrawColor(47, 123, 255); doc.setLineWidth(1.8); doc.line(X(row.arrived), yy, X(row.triage ?? tl.end), yy); }
       if (row.deadline != null) { doc.setDrawColor(...KO); doc.setLineWidth(.6); doc.line(X(row.deadline), yy - 2.4, X(row.deadline), yy + 2.4); }
       doc.setLineWidth(.3); doc.setFillColor(...NAVY); doc.circle(X(row.called), yy, .8, 'F');
       if (row.contact != null && row.decision !== 'carrega') { const cx = X(row.contact); doc.setFillColor(...(row.decision === 'cobreix' ? TC.black : TC.green)); doc.setDrawColor(255, 255, 255); doc.triangle(cx, yy - 1.6, cx + 1.6, yy, cx, yy + 1.6, 'F'); doc.triangle(cx, yy - 1.6, cx - 1.6, yy, cx, yy + 1.6, 'F'); }
@@ -126,7 +126,7 @@ export async function buildReport(s, a, r, { K = 1 } = {}) {
       const v = row.v, tr = v.triage;
       return [{ txt: `${v.who}\n${incName(v.inc)}\n${v.injury}`, bold: false },
         row.cGot ? CONTACT_NAMES[row.cGot] : 'No atesa',
-        tr ? { txt: `${COLORS[tr.color].n.toUpperCase()} · ${ZONES[tr.zone]}\nPolsera: ${TAGS[tr.tag]}\n${tr.secs} s · passos: ${[...new Set(tr.steps)].map(x => STEP_NAMES[x]).join(' > ')}${tr.rrEst != null ? `\nFR comptada: ${tr.rrEst} rpm` : ''}${v.retriage ? `\nRetriatge: ${COLORS[v.retriage.color].n.toUpperCase()}` : (v.needsRetriage ? '\nRetriatge: no fet' : '')}`, col: TC[tr.color], bold: true } : '—',
+        tr ? { txt: `${COLORS[tr.color].n.toUpperCase()} · ${ZONES[tr.zone]}\nPolsera: ${TAGS[tr.tag]}\n${tr.secs} s · ${tr.man ? `maniobres: ${tr.man.length ? tr.man.map(x => MANEUVERS[x]).join(', ') : 'cap'}${tr.hint ? ' · amb pista' : ''}` : `passos: ${[...new Set(tr.steps)].map(x => STEP_NAMES[x]).join(' > ')}`}${tr.rrEst != null ? `\nFR comptada: ${tr.rrEst} rpm` : ''}${v.retriage ? `\nRetriatge: ${COLORS[v.retriage.color].n.toUpperCase()}` : (v.needsRetriage ? '\nRetriatge: no fet' : '')}`, col: TC[tr.color], bold: true } : '—',
         row.hosp ? { txt: COLORS[row.ref].n.toUpperCase(), col: TC[row.ref], bold: true } : CONTACT_NAMES[row.cRef],
         row.notes.length ? row.notes.join('\n') : { txt: 'Tot correcte.', col: OK, bold: true }];
     }), { sz: 7.4 });

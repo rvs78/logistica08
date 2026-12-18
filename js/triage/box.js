@@ -8,7 +8,7 @@ import { FIXED, victimVoice } from '../../data/voices.js';
 const SKIN = ['#e9c29f', '#d7a47c', '#b57d55', '#8a5a3b', '#f1d1b5'];
 const CLOTH = ['#41608f', '#7a4a8c', '#3f6e4b', '#8b3a3a', '#5a5a5a', '#9a7b3c'];
 
-function patientSVG(v) {
+export function patientSVG(v) {
   const skin = SKIN[v.name.length % SKIN.length], cloth = CLOTH[(v.age + v.name.length) % CLOTH.length];
   return `<svg class="pt" viewBox="0 0 400 560" role="img" aria-label="${esc(v.who)} estirat a la llitera, vist des de dalt">
     <defs><linearGradient id="sh" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".18"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient></defs>

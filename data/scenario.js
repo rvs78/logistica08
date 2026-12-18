@@ -36,7 +36,8 @@ export const ZONES = {
 export const TAGS = { canell: 'Al canell', turmell: 'Al turmell', roba: 'A la roba' };
 
 // Avisos (no lineals). `at`: segons des de l'inici en què la ràdio els anuncia.
-// Cada víctima: arquetip clínic fix (categoria START garantida); noms, edats i constants varien amb la llavor.
+// 15 casos START (3 verds, 3 grocs, 7 vermells, 2 negres). Cada víctima: arquetip clínic fix (categoria START garantida);
+// noms, edats i constants varien amb la llavor. `bleed`: hemorràgia que cal comprimir (maniobra immediata).
 export const INCIDENTS = [
   { id: 'metro', at: 4, x: 2 * P - 34, z: P, kind: 'metro', title: 'Boca de metro de Sagrada Família', where: 'Provença amb Marina',
     call: 'Avís 1. Boca de metro de Sagrada Família, Provença amb Marina: persones ferides a la sortida de l\'estació.',
@@ -45,10 +46,11 @@ export const INCIDENTS = [
       { arch: 'rr_high', sex: 'm', age: [40, 62], injury: 'Contusió toràcica (l\'ha atrapat la gentada a l\'escala)', desc: 'Estirat a terra, respira molt de pressa i es queixa del pit.', sayWalk: 'No puc… no puc aixecar-me…', sayObey: 'Sí… et sento… (et prem la mà)', deadline: 540 }
     ] },
   { id: 'facana', at: 40, x: 3 * P + 36, z: 2 * P, kind: 'facade', title: 'Façana caiguda', where: 'Mallorca amb Lepant',
-    call: 'Avís 2. Mallorca amb Lepant: ha caigut part d\'una façana sobre la vorera. Dues víctimes.',
+    call: 'Avís 2. Mallorca amb Lepant: ha caigut part d\'una façana sobre la vorera. Tres víctimes.',
     victims: [
       { arch: 'yellow_frac', sex: 'm', age: [19, 30], injury: 'Cuixa deformada (possible fractura de fèmur)', desc: 'Assegut a terra, pàl·lid però parla bé i sap on és.', sayWalk: 'No puc, la cama no m\'aguanta!', sayObey: 'D\'acord, ja està. (et prem la mà)' },
-      { arch: 'no_pulse', sex: 'f', age: [45, 66], injury: 'Hemorràgia a l\'abdomen per cops de runa', desc: 'Estirada, suada i molt pàl·lida. Respon fluix.', sayWalk: '…no… no puc…', sayObey: 'Sí… (et prem la mà, sense força)', deadline: 720 }
+      { arch: 'no_pulse', sex: 'f', age: [45, 66], bleed: true, injury: 'Hemorràgia a l\'abdomen per cops de runa', desc: 'Estirada, suada i molt pàl·lida. Respon fluix. La samarreta és plena de sang.', sayWalk: '…no… no puc…', sayObey: 'Sí… (et prem la mà, sense força)', deadline: 720 },
+      { arch: 'dead', sex: 'm', age: [70, 84], injury: 'Colgat per la runa de la façana', desc: 'Mig colgat sota els maons. No es mou.', sayWalk: '', sayObey: '' }
     ] },
   { id: 'cotxe', at: 95, x: P + 34, z: 4 * P, kind: 'car', title: 'Cotxes aixafats per runa', where: 'Aragó amb Sardenya',
     call: 'Avís 3. Aragó amb Sardenya: un balcó ha caigut sobre dos cotxes. Tres persones ferides.',
@@ -58,10 +60,11 @@ export const INCIDENTS = [
       { arch: 'no_obey', sex: 'm', age: [18, 28], injury: 'Traumatisme cranial; desorientat', desc: 'Estirat al costat del cotxe, obre els ulls però no respon amb sentit.', sayWalk: '(murmura paraules sense sentit)', sayObey: '(no fa cas: no et prem la mà)', deadline: 1080 }
     ] },
   { id: 'escola', at: 150, x: 4 * P, z: 3 * P + 38, kind: 'school', title: 'Escola amb el pati esquerdat', where: 'Padilla amb València',
-    call: 'Avís 4. Escola de Padilla amb València: el conserge i una alumna ferits al pati.',
+    call: 'Avís 4. Escola de Padilla amb València: el conserge, una mestra i una alumna ferits al pati.',
     victims: [
       { arch: 'walker', sex: 'f', age: [13, 16], injury: 'Rascades a les cames i molt espantada', desc: 'Camina plorant cap a tu.', sayWalk: 'Puc caminar… on és la meva mare?' },
-      { arch: 'dead', sex: 'm', age: [58, 66], injury: 'Atrapat sota un mur del pati', desc: 'Immòbil sota la runa. No respira.', sayWalk: '', sayObey: '' }
+      { arch: 'dead', sex: 'm', age: [58, 66], injury: 'Atrapat sota un mur del pati', desc: 'Immòbil sota la runa. No respira.', sayWalk: '', sayObey: '' },
+      { arch: 'crt_red', sex: 'f', age: [34, 52], injury: 'Cama atrapada per una biga durant molta estona', desc: 'La mestra. Està pàl·lida, freda i suada, però contesta.', sayWalk: 'No puc moure la cama…', sayObey: 'Sí… (et prem la mà)', deadline: 1200 }
     ] },
   // Avisos que apareixen amb les rèpliques (at: null → els activa la rèplica).
   { id: 'bar', at: null, x: 0, z: 3 * P + 40, kind: 'facade', title: 'Bar amb el sostre esfondrat', where: 'Sicília amb València',
@@ -71,9 +74,10 @@ export const INCIDENTS = [
       { arch: 'walker', sex: 'f', age: [20, 34], injury: 'Talls lleus a les mans', desc: 'Camina i ajuda els altres clients.', sayWalk: 'Estic bé, puc caminar. Ajudeu el senyor!' }
     ] },
   { id: 'farmacia', at: null, x: 5 * P + 36, z: 2 * P, kind: 'car', title: 'Farmàcia amb l\'aparador trencat', where: 'Mallorca amb Castillejos',
-    call: 'Avís 6. Mallorca amb Castillejos: la segona rèplica ha fet caure l\'aparador d\'una farmàcia. Una víctima greu.',
+    call: 'Avís 6. Mallorca amb Castillejos: la segona rèplica ha fet caure l\'aparador i les prestatgeries d\'una farmàcia. Dues víctimes.',
     victims: [
-      { arch: 'rr_high', sex: 'f', age: [50, 68], lang: 'es', injury: 'Talls profunds al tòrax per vidres', desc: 'Estirada, respira molt de pressa i angoixada.', sayWalk: 'No… no puedo respirar bien…', sayObey: 'Sí… (te aprieta la mano)', deadline: 1260 }
+      { arch: 'rr_high', sex: 'f', age: [50, 68], lang: 'es', injury: 'Talls profunds al tòrax per vidres', desc: 'Estirada, respira molt de pressa i angoixada.', sayWalk: 'No… no puedo respirar bien…', sayObey: 'Sí… (te aprieta la mano)', deadline: 1260 },
+      { arch: 'no_obey', sex: 'm', age: [28, 45], injury: 'Cop al cap amb una prestatgeria', desc: 'El farmacèutic. Té els ulls oberts, però està confús i no entén el que li dius.', sayWalk: '(gemega i no s\'aixeca)', sayObey: '(et mira però no et prem la mà)', deadline: 1500 }
     ] }
 ];
 
@@ -83,6 +87,7 @@ export const ARCH = {
   rr_high: { walks: false, breathes: true, rr: [32, 40], radial: true, crt: [1, 1.5], obeys: true, spo2: [90, 94], hr: [110, 130] },
   yellow_frac: { walks: false, breathes: true, rr: [16, 26], radial: true, crt: [1, 1.5], obeys: true, spo2: [95, 99], hr: [95, 118] },
   no_pulse: { walks: false, breathes: true, rr: [20, 28], radial: false, crt: [3, 4], obeys: true, spo2: [91, 95], hr: [125, 145] },
+  crt_red: { walks: false, breathes: true, rr: [18, 26], radial: true, crt: [2.5, 3.5], obeys: true, spo2: [93, 96], hr: [112, 128] },
   airway_red: { walks: false, breathes: false, airway: true, rr: [10, 14], radial: true, crt: [1.5, 1.5], obeys: false, spo2: [86, 90], hr: [55, 70] },
   yellow_tce: { walks: false, breathes: true, rr: [14, 22], radial: true, crt: [1, 1.5], obeys: true, spo2: [96, 99], hr: [85, 105] },
   no_obey: { walks: false, breathes: true, rr: [16, 24], radial: true, crt: [1, 1.5], obeys: false, spo2: [95, 98], hr: [60, 80] },
