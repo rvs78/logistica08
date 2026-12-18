@@ -2,8 +2,9 @@
 // rèpliques que tallen carrers, primer contacte, box de triatge i retriatge al PMA de les Glòries.
 import { INCIDENTS, HOSPITAL, RED_ZONE, RADIO, START_CLOCK, COLORS, ZONES, SENDERS, AFTERSHOCKS, RETRIAGE_AFTER, UNIT, AVATARS } from '../data/scenario.js';
 import { deteriorate, worsen, CONTACT_NAMES } from './triage/start.js';
+import { CAP, transferReason, atDock, canUnload } from './transport.js';
 import { createGame } from './world/game.js';
-import { buildGraph, route } from './world/nav.js';
+import { buildGraph, route, nextTurn } from './world/nav.js';
 import { minimap, radioLine } from './hud.js';
 import { notifier } from './notify.js';
 import { openAttend } from './triage/card.js';
@@ -16,7 +17,7 @@ const K = FAST ? .1 : 1; // escala de temps a les proves
 export const clockOf = t => { const s = Math.floor(START_CLOCK + Math.max(0, t)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return `H+${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`; };
 const incOf = id => INCIDENTS.find(i => i.id === id);
 const incNum = id => INCIDENTS.findIndex(i => i.id === id) + 1;
-const CAP = 2, FOOT_R = 14, AMB_R = 30, DOOR_R = 8;
+const FOOT_R = 14, AMB_R = 30, DOOR_R = 8;
 
 export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', assets = null, models = null }) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('no-motion');
@@ -29,10 +30,15 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     <div class="hud top-l">
       <div class="clockcard"><b id="hClock">${clockOf(g.t)}</b><small>SISMICAT · fase secundària · 6–24 h</small></div>
       <div class="statcard"><span title="Unitat">${ic('ambulance')} <b>${UNIT}</b></span><span>${ic('first-aid-kit')} <b id="hLoad">0/${CAP}</b></span><span id="hMode">${ic('steering-wheel')} <b id="hKmh">0</b> km/h</span><span>${ic('heartbeat')} <b id="hSaved">0</b> a temps</span></div>
+      <div id="gpsTurn" class="gps-turn" hidden></div>
       <div class="tescard">${ic(g.avatar === 'm' ? 'man' : 'woman')}<span><b>${esc(AVATARS[g.avatar].n)}</b><small>Uniforme del SEM</small></span></div>
     </div>
     <div class="hud top-r">
-      <canvas id="mini" class="mini" aria-label="Minimapa"></canvas>
+      <div class="map-area">
+        <canvas id="mini" class="mini" aria-label="Minimapa"></canvas>
+        <button id="bMap" aria-haspopup="dialog" aria-label="Avisos i destinació del GPS"><span>Avisos</span></button>
+      </div>
+      <button class="transfer" id="transfer" hidden></button>
       <ol class="avisos" id="avisos" aria-label="Avisos actius"></ol>
     </div>
     <div class="hud bot-l"><div class="radio"><header>${ic('radio')} Comunicacions · CECOS · CECAT · PMA</header><ol id="radio" aria-live="polite"></ol></div></div>
@@ -102,22 +108,48 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     g.victims.filter(v => v.inc === id).forEach(v => { if (v.status !== 'scene') game.hideFigure(id, +v.id.split('-')[1]); });
     if (!pending(id).length) game.setIncidentDone(id);
   }
+  const onboard = () => g.victims.filter(v => v.status === 'onboard');
+  const transfer = $('#transfer', host);
+  const gps = $('#gpsTurn', host);
+  const turns = { left: '↰ Esquerra', right: '↱ Dreta', ahead: '↑ Recte', back: '↶ Canvia de sentit' };
+  transfer.onclick = () => {
+    if (busy) return;
+    if (game.mode === 'foot') return toggleFoot();
+    if (canUnload(game.car, game.mode, onboard())) return hospital();
+    chooseDestination('H');
+  };
+  function chooseDestination(id) {
+    if (busy || (id !== 'H' && (transferReason(onboard()) || !pending(id).length))) return;
+    g.target = id; renderAvisos(); save();
+  }
+  $('#bMap', host).onclick = () => {
+    if (busy || game.paused) return;
+    game.pause(true);
+    const reminder = transferReason(onboard()) ? '<p>Cal lliurar les víctimes al PMA abans de recollir-ne més.</p>' : '';
+    const d = dialog('Destinació del GPS', reminder + '<ol class="avisos">' + $('#avisos', host).innerHTML + '</ol>', {
+      cls: 'destinations', onClose: () => game.pause(false)
+    });
+    $$('.av', d.el).forEach(b => b.onclick = () => { chooseDestination(b.dataset.id); d.close(); });
+  };
   function renderAvisos() {
+    routeT = 0;
+    const forced = transferReason(onboard());
+    if (forced) g.target = 'H';
+    else if (g.target && g.target !== 'H' && !pending(g.target).length) g.target = null;
+    transfer.hidden = !onboard().length;
     const list = INCIDENTS.filter(i => isAnn(i.id));
     const re = g.victims.filter(v => v.needsRetriage && !v.retriage).length;
     $('#avisos', host).innerHTML = list.map(i => {
       const p = pending(i.id).length, sel = g.target === i.id;
-      return `<li><button class="av${p ? '' : ' done'}${sel ? ' sel' : ''}" data-id="${i.id}" ${p ? '' : 'disabled'}><b>${incNum(i.id)}</b><span>${esc(i.where)}<small>${p ? `${p} pendent${p > 1 ? 's' : ''}` : 'atès'}</small></span></button></li>`;
+      return `<li><button class="av${p ? '' : ' done'}${sel ? ' sel' : ''}" data-id="${i.id}" ${p && !forced ? '' : 'disabled'}><b>${incNum(i.id)}</b><span>${esc(i.where)}<small>${p ? `${p} pendent${p > 1 ? 's' : ''}` : 'atès'}</small></span></button></li>`;
     }).join('') + `<li><button class="av hosp${g.target === 'H' ? ' sel' : ''}" data-id="H"><b>${ic('building-hospital')}</b><span>PMA · Àrea Sanitària<small>Glòries${re ? ` · ${re} retriatge` : ''}</small></span></button></li>`;
-    $$('#avisos .av', host).forEach(b => b.onclick = () => { g.target = b.dataset.id; routeT = 0; renderAvisos(); b.blur(); });
+    $$('#avisos .av', host).forEach(b => b.onclick = () => chooseDestination(b.dataset.id));
   }
   renderAvisos();
-  const onboard = () => g.victims.filter(v => v.status === 'onboard');
+
   const retriageList = () => g.victims.filter(v => v.needsRetriage && !v.retriage);
-  function autoTarget() {
-    const ob = onboard().length;
-    if (g.target && g.target !== 'H' && !pending(g.target).length) g.target = null;
-    if (ob >= CAP || (ob && !INCIDENTS.some(i => isAnn(i.id) && pending(i.id).length))) return 'H';
+  function autoTarget(ob, forced) {
+    if (forced || (ob && !INCIDENTS.some(i => isAnn(i.id) && pending(i.id).length))) return 'H';
     if (g.target) return g.target;
     let best = null, bd = Infinity; const p = game.pos;
     INCIDENTS.forEach(i => { if (isAnn(i.id) && pending(i.id).length) { const d = Math.hypot(i.x - p.x, i.z - p.z); if (d < bd) { bd = d; best = i.id; } } });
@@ -146,10 +178,10 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     });
     // Temps límit de les víctimes vermelles
     g.victims.forEach(v => {
-      if (!v.deadline || v.deliveredAt || v.status === 'cobreix' || v.status === 'trobada') return;
+      if (!v.deadline || v.deliveredAt != null || v.status === 'cobreix' || v.status === 'trobada') return;
       const dl = v.deadline * K;
       if (!v.warned && g.t > dl - 120 * K) { v.warned = true; radio('CECOS', `${UNIT}: una víctima de ${incOf(v.inc).where} (avís ${incNum(v.inc)}) empitjora. Si no arriba aviat al PMA, no se'n sortirà.`, { spoken: FIXED.worse(incNum(v.inc)) }); }
-      if (!v.lost && g.t > dl) { v.lost = true; v.lostAt = Math.round(g.t); v.vit = deteriorate(v); const ob = v.status === 'onboard'; radio('CECOS', `${ob ? 'La víctima que porteu a bord' : `Una víctima de ${incOf(v.inc).where} (avís ${incNum(v.inc)})`} ha entrat en parada.`, { spoken: ob ? FIXED.arrestOnboard : FIXED.arrest(incNum(v.inc)) }); }
+      if (!v.lost && g.t > dl) { v.lost = true; v.lostAt = Math.round(g.t); v.vit = deteriorate(v); const ob = v.status === 'onboard'; if (ob) renderAvisos(); radio('CECOS', `${ob ? 'La víctima que porteu a bord' : `Una víctima de ${incOf(v.inc).where} (avís ${incNum(v.inc)})`} ha entrat en parada.`, { spoken: ob ? FIXED.arrestOnboard : FIXED.arrest(incNum(v.inc)) }); }
     });
     // Empitjorament al PMA (retriatge dels grocs)
     g.victims.forEach(v => {
@@ -164,33 +196,50 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     // Proximitat i indicacions
     let p = null;
     const nearInc = r => INCIDENTS.find(i => isAnn(i.id) && pending(i.id).length && Math.hypot(i.x - me.x, i.z - me.z) < r);
-    const atDock = Math.hypot(HOSPITAL.door.x - me.x, HOSPITAL.door.z - me.z) < HOSPITAL.r + (foot ? 20 : 0);
+    const passengers = onboard(), forced = transferReason(passengers);
+    const dock = atDock(car);
     if (foot) {
-      const i = nearInc(FOOT_R);
+      const i = !forced && nearInc(FOOT_R);
       if (i) p = { kind: 'inc', id: i.id };
-      else if (atDock && retriageList().length) p = { kind: 'retri' };
-      else if (Math.hypot(car.x - me.x, car.z - me.z) < DOOR_R) p = { kind: 'board' };
-    } else if (Math.abs(car.v) < 3.5) {
-      if (atDock && onboard().length) p = { kind: 'hosp' };
-      else if (atDock && retriageList().length) p = { kind: 'retri' };
+      else if (!passengers.length && atDock(me) && retriageList().length) p = { kind: 'retri' };
+      else if (Math.hypot(car.x - me.x, car.z - me.z) <= DOOR_R) p = { kind: 'board' };
+    } else if (canUnload(car, game.mode, passengers)) p = { kind: 'hosp' };
+    else if (!forced && Math.abs(car.v) < .14) {
+      if (dock && !passengers.length && retriageList().length) p = { kind: 'retri' };
       else if (nearInc(26)) p = { kind: 'exit' };
     }
-    setPrompt(p);
+    setPrompt(busy ? null : p);
     // GPS
     routeT -= dt;
     if (routeT <= 0) {
-      routeT = .5; const tg = autoTarget();
-      if (tg === 'H') routePts = route(G, me.x, me.z, HOSPITAL.door.x, HOSPITAL.door.z, true).pts;
+      routeT = .35; const tg = autoTarget(passengers.length, forced);
+      if (passengers.length && tg !== 'H') transfer.textContent = '1/2 · Anar al PMA de les Glòries';
+      if (tg === 'H') {
+        const path = route(G, me.x, me.z, HOSPITAL.door.x, HOSPITAL.door.z, true);
+        routePts = foot && passengers.length ? [[me.x, me.z], [car.x, car.z]] : path.pts;
+        if (passengers.length) {
+          const reason = forced === 'full' ? 'Ambulància plena' : forced ? 'Trasllat prioritari' : 'Trasllat';
+          transfer.textContent = foot ? 'Torna a l’ambulància · F' : dock
+            ? (p?.kind === 'hosp' ? 'PMA · Descarrega i fes START' : 'PMA · Atura’t per fer START')
+            : reason + ' · PMA Glòries · ' + Math.round(path.d) + ' m';
+        }
+      }
       else if (tg) { const i = incOf(tg); routePts = route(G, me.x, me.z, i.x, i.z).pts; }
       else routePts = null;
+      const guide = !foot && !p && !busy && nextTurn(routePts, car.h);
+      gps.hidden = !guide;
+      if (guide) {
+        const meters = guide.distance ? ' · ' + guide.distance + ' m' : '';
+        gps.textContent = turns[guide.turn] + meters;
+      }
       g.auto = tg;
     }
     sfx.engineSpeed(foot ? 0 : car.v);
-    if (!busy) sfx.setMusic(g.victims.some(v => v.deadline && !v.lost && !v.deliveredAt && g.t > v.deadline * K - 180 * K && isAnn(v.inc)) ? 'urgent' : 'drive');
+    if (!busy) sfx.setMusic(g.victims.some(v => v.deadline && !v.lost && v.deliveredAt == null && g.t > v.deadline * K - 180 * K && isAnn(v.inc)) ? 'urgent' : 'drive');
     saveT -= dt; if (saveT <= 0) { saveT = 5; save(); }
     // Fi: totes les trucades ateses, rèpliques passades i cap víctima pendent
     const allCalled = INCIDENTS.every(i => isAnn(i.id)) && g.shocks.length === AFTERSHOCKS.length;
-    if (!g.allDone && allCalled && g.victims.every(v => !['scene', 'onboard', 'hospital'].includes(v.status)) && !retriageList().length && !g.victims.some(v => v.worsenAt && !v.needsRetriage)) {
+    if (!busy && !g.allDone && allCalled && g.victims.every(v => !['scene', 'onboard', 'hospital'].includes(v.status)) && !retriageList().length && !g.victims.some(v => v.worsenAt && !v.needsRetriage)) {
       g.allDone = true; radio(...RADIO.allDone); askEnd(true);
     }
   });
@@ -198,11 +247,12 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
   let hudRaf = 0;
   const hud = () => {
     hudRaf = requestAnimationFrame(hud);
+    if (busy || game.paused) return;
     const foot = game.mode === 'foot';
     $('#hClock', host).textContent = clockOf(g.t);
     $('#hKmh', host).textContent = foot ? game.walker.kmh : game.car.kmh;
     $('#hLoad', host).textContent = `${onboard().length}/${CAP}`;
-    $('#hSaved', host).textContent = g.victims.filter(v => v.deadline && v.deliveredAt && !v.lost).length;
+    $('#hSaved', host).textContent = g.victims.filter(v => v.deadline && v.deliveredAt != null && !v.lost).length;
     $('#bFootT', host).textContent = foot ? 'Puja' : 'Baixa';
     mini.draw({ car: game.car, foot: foot ? game.walker : null, t: game.t, route: routePts,
       incidents: INCIDENTS.filter(i => isAnn(i.id) && pending(i.id).length).map(i => ({ x: i.x, z: i.z, n: incNum(i.id), sel: g.auto === i.id, urgent: pending(i.id).some(v => v.deadline && !v.lost) })) });
@@ -213,12 +263,13 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
     inc: id => `${ic('first-aid-kit')} Atén l'avís ${incNum(id)} <kbd>E</kbd>`,
     exit: () => `${ic('door-exit')} Baixa de l'ambulància <kbd>F</kbd>`,
     board: () => `${ic('ambulance')} Puja a l'ambulància <kbd>F</kbd>`,
-    hosp: () => `${ic('building-hospital')} Descarrega al PMA <kbd>E</kbd>`,
+    hosp: () => `${ic('building-hospital')} Descarrega i fes START <kbd>E</kbd>`,
     retri: () => `${ic('refresh')} Retriatge al PMA <kbd>E</kbd>`
   };
   function setPrompt(p) {
     const key = p ? p.kind + (p.id || '') : null;
-    if (key === promptFor) return; promptFor = key;
+    if (key === promptFor) return;
+    promptFor = key; routeT = 0;
     const b = $('#prompt', host);
     if (!p) { b.hidden = true; return; }
     b.hidden = false; b.innerHTML = PROMPTS[p.kind](p.id); b.dataset.kind = p.kind;
@@ -227,21 +278,25 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
   function toggleFoot() {
     if (busy) return;
     if (game.mode === 'car') {
-      if (Math.abs(game.car.v) > 2) { toast(`${ic('alert-triangle')} Atura l'ambulància abans de baixar.`, 'warn'); return; }
+      if (canUnload(game.car, game.mode, onboard())) { toast('Prem E o «Descarrega i fes START» per lliurar les víctimes.'); return; }
+      if (Math.abs(game.car.v) >= .14) { toast(`${ic('alert-triangle')} Atura l'ambulància abans de baixar.`, 'warn'); return; }
       game.setMode('foot'); sfx.siren(g.siren);
     } else {
       if (Math.hypot(game.car.x - game.walker.x, game.car.z - game.walker.z) > DOOR_R) { toast(`${ic('ambulance')} Torna fins a l'ambulància per pujar-hi.`, 'warn'); return; }
       game.setMode('car');
     }
-    promptFor = null; save();
+    g.mode = game.mode; g.foot = { x: game.walker.x, z: game.walker.z, h: game.walker.h };
+    setPrompt(null); routeT = 0; save();
   }
 
   /* ---------- Primer contacte (a peu) ---------- */
   function contact(id) {
     if (busy) return;
+    if (transferReason(onboard()) || !pending(id).length) return;
     if (game.mode !== 'foot') { toast(`${ic('door-exit')} Baixa de l'ambulància per valorar les víctimes.`, 'warn'); return; }
-    busy = true; game.lock(true);
     const inc = incOf(id);
+    if (!isAnn(id) || Math.hypot(game.pos.x - inc.x, game.pos.z - inc.z) >= FOOT_R) return;
+    busy = true; game.lock(true);
     const vs = pending(id);
     const ambNear = () => Math.hypot(game.car.x - inc.x, game.car.z - inc.z) < AMB_R;
     const d = dialog(`${ic('first-aid-kit')} Primer contacte · ${esc(inc.title)}`, `
@@ -262,7 +317,14 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
             <button class="btn sm dark" data-d="cobreix">${ic('eye-off')} Cobrir i comunicar</button>
           </div>
         </article>`).join('')}</div>
-      <div class="row end"><button class="btn ghost" data-close>${ic('arrow-back-up')} Tanca</button></div>`, { wide: true, cls: 'contact', onClose: () => { busy = false; game.lock(false); refreshIncident(id); renderAvisos(); save(); const fresh = onboard().filter(v => !v.triage); if (fresh.length) setTimeout(() => attendOnboard(fresh), 250); } });
+      <div class="row end departure"><span id="cReason" role="status"></span><button class="btn ghost" data-close id="leaveScene">Tanca</button></div>`, {
+        wide: true, cls: 'contact', onClose: () => {
+          refreshIncident(id); renderAvisos(); setPrompt(null); save();
+          const fresh = onboard().filter(v => !v.care && !v.triage);
+          if (fresh.length) attendOnboard(fresh);
+          else { busy = false; game.lock(false); }
+        }
+      });
     $$('.vcard', d.el).forEach(card => {
       const v = g.victims.find(x => x.id === card.dataset.v);
       v.contact = v.contact || { steps: [] };
@@ -275,12 +337,26 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
       });
       $$('[data-d]', card).forEach(b => b.onclick = () => {
         const dec = b.dataset.d;
-        if (dec === 'carrega' && onboard().length >= CAP) { toast(`${ic('alert-triangle')} Ambulància plena: porta primer aquestes víctimes al PMA i torna.`, 'warn'); sfx.bad(); return; }
+        if (v.status !== 'scene') return;
+        if (dec === 'carrega' && transferReason(onboard())) { toast(`${ic('alert-triangle')} Ambulància plena: porta primer aquestes víctimes al PMA i torna.`, 'warn'); sfx.bad(); return; }
         if (dec === 'carrega' && !ambNear()) { toast(`${ic('ambulance')} L'ambulància és massa lluny per portar-hi la llitera. Acosta-la a l'avís.`, 'warn'); sfx.bad(); return; }
         if (dec === 'cobreix' && !v.contact.steps.includes('breath')) { toast(`${ic('alert-triangle')} Abans de cobrir-la, comprova si respira (i obre la via aèria).`, 'warn'); return; }
         v.contact.decision = dec; v.contact.at = Math.round(g.t);
         v.status = dec === 'carrega' ? 'onboard' : dec;
-        if (dec === 'carrega') { v.loadedAt = Math.round(g.t); const full = onboard().length >= CAP; log('Companya', `${v.who} a la llitera i a bord. ${full ? 'Anem plens: cap al PMA de les Glòries.' : 'Hi ha lloc per a una víctima més.'}`, { spoken: full ? FIXED.loadedFull : FIXED.loadedOne }); }
+        if (dec === 'carrega') {
+          v.loadedAt = Math.round(g.t);
+          const reason = transferReason(onboard());
+          const message = reason === 'full' ? FIXED.loadedFull : reason ? FIXED.loadedUrgent : FIXED.loadedOne;
+          log('Companya', v.who + ' · ' + message, { spoken: message });
+          if (reason) {
+            g.target = 'H';
+            $$('[data-d=carrega]', d.el).forEach(button => button.disabled = true);
+            $('#cReason', d.el).textContent = reason === 'full' ? 'Ambulància plena' : 'Trasllat prioritari';
+            const leave = $('#leaveScene', d.el);
+            leave.textContent = 'Cap al PMA · Continua a bord';
+            leave.classList.replace('ghost', 'case');
+          } else $('#leaveScene', d.el).textContent = 'Continua a bord';
+        }
         if (dec === 'trobada') log('Companya', `${v.who}: camina; l'enviem al punt de trobada. Protecció Civil se n'encarrega.`, { spoken: FIXED.toMeeting });
         if (dec === 'cobreix') log('Tu', `CECOS, a ${inc.where} hi ha una persona morta. L'hem coberta sense moure-la.`, { spoken: FIXED.covered });
         card.classList.add('decided'); card.querySelector('.dec').innerHTML = `<p class="done">${ic('check')} ${esc(CONTACT_NAMES[dec])}</p>`;
@@ -294,11 +370,14 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
   /* ---------- PMA: descàrrega i triatge ---------- */
   const scheduleWorsen = v => { if (v.worsens && v.triage?.color !== 'red' && !v.lost && !v.worsenAt) v.worsenAt = g.t + RETRIAGE_AFTER * K; };
   function hospital() {
-    if (busy) return;
-    const list = onboard(); if (!list.length) return;
+    const list = onboard();
+    if (busy || !canUnload(game.car, game.mode, list)) return;
+    setPrompt(null); g.target = null; routeT = 0;
+
     busy = true; game.lock(true);
-    list.forEach(v => { v.status = 'hospital'; v.deliveredAt = v.deliveredAt || Math.round(g.t / K); v.arrivedAt ??= Math.round(g.t); });
+    list.forEach(v => { v.status = 'hospital'; v.deliveredAt ??= Math.round(g.t / K); v.arrivedAt ??= Math.round(g.t); });
     radio(...RADIO.hospital);
+    transfer.hidden = true;
     sfx.siren(false); game.setSiren(false); g.siren = false; $('#bSiren', host).setAttribute('aria-pressed', 'false');
     const deliver = () => {
       list.forEach(v => { v.status = 'done'; scheduleWorsen(v); log('PMA', `Rebut: ${v.who} · ${COLORS[v.triage.color].n.toUpperCase()} → ${ZONES[COLORS[v.triage.color].zone]}.`, { speak: false }); });
@@ -308,21 +387,30 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
         <p class="muted">L'equip del PMA les rep amb el color que els has posat. Si algú empitjora, et demanaran un retriatge.</p>
         <div class="row end"><button class="btn case" data-close>${ic('ambulance')} Torna al carrer</button></div>`, { onClose: () => { busy = false; game.lock(false); sfx.setMusic('drive'); renderAvisos(); save(); } });
     };
-    // Si alguna víctima encara no s'ha atès a bord (partida antiga), primer l'atenció i la fitxa.
-    const pendingAt = list.filter(v => !v.triage);
-    if (pendingAt.length) attendOnboard(pendingAt, deliver); else deliver();
+    save();
+    const waiting = list.filter(v => !v.triage);
+    if (!waiting.length) return deliver();
+    sfx.setMusic('box');
+    openAttend(document.body, waiting, {
+      g, clock: () => clockOf(g.t), models, stage: 'hospital',
+      onDone: () => save(), onClose: deliver
+    });
   }
-  /** Atenció a bord: maniobres immediates i fitxa de pistes per triar el color. */
-  function attendOnboard(vs, then) {
+  function attendOnboard(vs) {
     busy = true; game.lock(true); sfx.setMusic('box');
     openAttend(document.body, vs, {
-      g, clock: () => clockOf(g.t), avatar: g.avatar, models,
-      onDone: v => { log('Tu', v.triage.color === 'black' ? `${v.who}: NEGRE. La cobrim; anirà a l'àrea de cadàvers del PMA.` : `${v.who}: ${COLORS[v.triage.color].n.toUpperCase()}. L'enviem a l'Hospital de Campanya.`, { speak: false }); save(); },
-      onClose: () => { sfx.setMusic('drive'); if (then) then(); else { busy = false; game.lock(false); renderAvisos(); save(); } }
+      g, clock: () => clockOf(g.t), models, stage: 'onboard',
+      onDone: () => save(),
+      onClose: () => {
+        // La llitera i el TES ja són dins del vehicle.
+        game.setMode('car'); g.mode = 'car';
+        busy = false; game.lock(false); sfx.setMusic('drive'); renderAvisos(); save();
+      }
     });
   }
   function retriage() {
-    if (busy) return;
+    if (busy || !atDock(game.pos) || onboard().length || Math.abs(game.car.v) >= .14) return;
+    g.target = null; routeT = 0;
     const list = retriageList(); if (!list.length) return;
     busy = true; game.lock(true);
     sfx.setMusic('box');
@@ -334,7 +422,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
   }
 
   /* ---------- Botons i tecles ---------- */
-  const toggleSiren = () => { g.siren = !g.siren; game.setSiren(g.siren); sfx.siren(g.siren); $('#bSiren', host).setAttribute('aria-pressed', String(g.siren)); };
+  const toggleSiren = () => { if (busy) return; g.siren = !g.siren; game.setSiren(g.siren); sfx.siren(g.siren); $('#bSiren', host).setAttribute('aria-pressed', String(g.siren)); };
   $('#bSiren', host).onclick = toggleSiren;
   $('#bFoot', host).onclick = toggleFoot;
   const sound = () => { sfx.setMuted(!sfx.isMuted()); $('#bSound', host).innerHTML = `${ic(sfx.isMuted() ? 'volume-off' : 'volume')}<span>So</span>`; if (sfx.isMuted()) sfx.stopEngine(); else if (g.siren) sfx.siren(true); };
@@ -354,7 +442,7 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
   }
   function finish() { ended = true; save(); dispose(); onEnd(); }
   const onKey = e => {
-    if (e.target.closest?.('input, textarea, select') || document.querySelector('.modal, .box')) return;
+    if (game.paused || busy || e.repeat || e.target.closest?.('input, textarea, select') || document.querySelector('.modal, .box')) return;
     if (e.code === 'KeyR' && notes.pending) { e.preventDefault(); notes.answerNext(); return; }
     if (e.code === 'KeyE' && promptFor && ['inc', 'hosp', 'retri'].includes($('#prompt', host).dataset.kind)) { e.preventDefault(); $('#prompt', host).click(); }
     if (e.code === 'KeyF') { e.preventDefault(); toggleFoot(); }
@@ -371,6 +459,9 @@ export function startPlay(host, g, { save, onEnd, onHelp, quality = 'mid', asset
   if (g.siren) { game.setSiren(true); sfx.siren(true); $('#bSiren', host).setAttribute('aria-pressed', 'true'); }
 
   function dispose() { cancelAnimationFrame(hudRaf); removeEventListener('keydown', onKey); mini.dispose(); notes.dispose(); game.dispose(); sfx.stopEngine(); sfx.stopVoices(); sfx.stopAmbience(); }
+  const unfinished = onboard().filter(v => !v.care && !v.triage && v.deliveredAt == null);
+  if (onboard().some(v => v.deliveredAt != null)) hospital();
+  else if (unfinished.length) attendOnboard(unfinished);
   const api = { game, g, dispose, contact, hospital, retriage, finish, radio, notes, toggleFoot, callIncident };
   if (FAST) window.__rbcn = api;
   return api;

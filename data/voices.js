@@ -47,6 +47,7 @@ export function voiceKey(voice, text) {
 // Frases fixes (sense noms ni edats, perquè es puguin pregravar).
 export const FIXED = {
   heard: n => `CECOS, rebut l'avís ${n}. Hi anem.`,
+  loadedUrgent: 'Trasllat prioritari. Sortim ara cap al PMA de les Glòries.',
   loadedOne: 'Víctima a la llitera i a bord. Hi ha lloc per a una més.',
   loadedFull: 'Víctima a bord. Anem plens: cap al PMA de les Glòries.',
   toMeeting: 'Camina: l\'enviem al punt de trobada. Protecció Civil se n\'encarrega.',
@@ -76,7 +77,7 @@ export function allLines() {
   add('cecos', FIXED.arrestOnboard); add('pma', FIXED.retriage); add('pma', FIXED.registered);
   for (const av of ['f', 'm']) {
     const mate = senderVoice('Companya', av), me = senderVoice('Tu', av);
-    add(mate, FIXED.loadedOne); add(mate, FIXED.loadedFull); add(mate, FIXED.toMeeting);
+    add(mate, FIXED.loadedOne); add(mate, FIXED.loadedFull); add(mate, FIXED.loadedUrgent); add(mate, FIXED.toMeeting);
     add(me, FIXED.covered); add(me, FIXED.walkAsk); add(me, FIXED.obeyAsk);
   }
   const seen = new Set(); return L.filter(l => { const k = voiceKey(l.voice, l.text); if (seen.has(k)) return false; seen.add(k); return true; });

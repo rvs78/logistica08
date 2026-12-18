@@ -16,8 +16,7 @@ const lines = allLines(), manifest = {};
 let made = 0;
 for (const { voice, text } of lines) {
   const def = VOICE_DEFS[voice], key = voiceKey(voice, text), mp3 = join(OUT, key + '.mp3');
-  manifest[key] = `${key}.mp3`;
-  if (existsSync(mp3) && !process.env.FORCE) continue;
+  if (existsSync(mp3) && !process.env.FORCE) { manifest[key] = `${key}.mp3`; continue; }
   const wav = join(tmpdir(), key + '.wav');
   const args = ['--model', join(VOICES, def.model + '.onnx'), '--output_file', wav, '--length_scale', String((1 / (def.rate || 1)).toFixed(3)), '--sentence_silence', '0.25'];
   if (def.speaker != null) args.push('--speaker', String(def.speaker));
@@ -28,8 +27,14 @@ for (const { voice, text } of lines) {
   const af = `asetrate=${Math.round(sr * f)},aresample=22050,atempo=${(1 / f).toFixed(4)},highpass=f=70,loudnorm=I=-17:TP=-1.5:LRA=9`;
   const q = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', wav, '-af', af, '-ac', '1', '-ar', '22050', '-c:a', 'libmp3lame', '-b:a', '40k', mp3], { encoding: 'utf8' });
   rmSync(wav, { force: true });
-  if (q.status !== 0) { console.error('FFMPEG FAIL', key, q.stderr); continue; }
+  if (q.status !== 0) { console.error('FFMPEG FAIL', key, q.error?.message || q.stderr); continue; }
+  manifest[key] = `${key}.mp3`;
   made++;
 }
-writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 0));
+if (Object.keys(manifest).length === lines.length) {
+  writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest));
+} else {
+  console.error('Falten locucions. Es conserva el manifest anterior.');
+  process.exitCode = 1;
+}
 console.log(`veus: ${lines.length} frases, ${made} generades ara, manifest amb ${Object.keys(manifest).length} entrades`);

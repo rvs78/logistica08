@@ -358,10 +358,91 @@ body:not(.has-box) .btn:not(.ghost):not(.case):not(.cta):not(.dark):hover { back
 @media (max-width: 480px) { .attend #atColor { grid-template-columns: 1fr 1fr; } .attend #atTag { grid-template-columns: 1fr; } .at-clock small { display: none; } }
 /* Matriu del balanç en mòbil */
 .result .card .matrix { display: block; overflow-x: auto; max-width: 100%; }
-/* HUD en mòbil: el minimapa i el rellotge no se solapen; registre de ràdio plegat. */
+.transfer {
+  background: #d7f0dc; color: #0c3629; font: 700 .94rem/1.3 var(--cond);
+  border: 0; border-left: 5px solid #21845b; padding: .6rem .8rem;
+  width: 100%; text-align: left; cursor: pointer; pointer-events: auto;
+}
+.transfer:hover, .transfer:focus-visible { background: white; }
+
+.map-area { position: relative; }
+#bMap { display: none; }
+.destinations .avisos { display: grid; max-height: none; padding: 3px; }
+.destinations .av { padding: .65rem; font-size: 1rem; min-height: 48px; }
+.destinations .av:disabled:not(.done) { opacity: .65; cursor: default; }
+/* La ràdio i les trucades no poden tapar la conducció o la descàrrega. */
+@media (max-width: 900px) {
+  #bMap {
+    position: absolute; inset: 0; padding: 0; background: transparent; border: 0;
+    display: grid; place-items: end; color: white; cursor: pointer;
+  }
+  #bMap span { background: #101725e6; padding: .2rem .4rem; font: 700 .85rem/1.1 var(--cond); }
+  .bot-r { left: 14px; justify-items: center; }
+  .hb { min-height: 44px; }
+  .hb .ic { width: 20px; height: 20px; }
+  .prompt { width: 100%; min-height: 46px; font-size: 1rem; }
+  .prompt kbd, .notif.call kbd, .notif.call .nh small { display: none; }
+  .bot-l { bottom: 136px; }
+  .radio header { display: none; }
+  .radio ol { max-height: 65px; padding: 5px 8px; }
+  .rl { font-size: .79rem; grid-template-columns: auto 1fr; }
+  .rl time { display: none; }
+  .touch { bottom: 212px; }
+  .touch div { gap: min(2vw, 9px); }
+  .touch button { width: clamp(44px, 15vw, 62px); height: clamp(44px, 15vw, 62px); }
+  .notifs { top: 164px; bottom: auto; gap: .25rem; }
+  .notif:not(.call) { display: none; }
+  .notif.call:not(.queued) { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .15rem .5rem; padding: .45rem .6rem; }
+  .notif .nt { font-size: .84rem; margin: 0; }
+  .notif .na { grid-area: 1 / 2 / 3; margin-top: 0; }
+  .notif .na button { min-height: 44px; }
+  .at-side { scroll-padding-bottom: 6rem; }
+  .attend[data-stage="onboard"] .at-go { position: static; }
+  .top-r { width: min(40vw, 170px); }
+  .top-l { width: min(50vw, 220px); gap: 4px; }
+  .statcard { display: grid; grid-template-columns: auto auto; padding: .4rem; gap: .2rem; }
+  .statcard span:first-child { grid-column: span 2; }
+  .statcard span:last-child, .clockcard small { display: none; }
+  .statcard b { font-size: .96rem; }
+  .clockcard b { font-size: 1.35rem; }
+  .transfer { font-size: .85rem; padding: .35rem; }
+}
 @media (max-width: 480px) {
-  .top-r { width: 40vw; } .top-l { max-width: 54vw; }
-  .clockcard b { font-size: 1.35rem; } .clockcard small { display: none; }
-  .radio ol { max-height: 9vh; }
-  .touch { bottom: calc(84px + 9vh + 56px); }
+  .mini { aspect-ratio: 1.65; }
+  .at-side { padding-inline: .8rem; }
+  .at-head { gap: .5rem; }
+  .at-head h2 { font-size: 1.3rem; }
+  .at-clock { min-width: 0; }
+  .at-vit div { padding: .38rem .3rem; }
+  .at-vit dt, .at-vit dd { font-size: .86rem; }
+  .attend #atTag { grid-template-columns: repeat(3, 1fr); }
+  .attend .zo { padding: .4rem .18rem; min-height: 44px; }
+}
+@media (max-width: 900px) and (max-height: 600px) {
+  .touch { bottom: 12px; }
+  .touch button { width: 48px; height: 48px; }
+  .bot-l { display: none; }
+  .bot-r { bottom: 68px; }
+  .notifs { top: 10px; width: min(36vw, 320px); }
+  .top-l, .top-r { width: 24vw; }
+  .box.attend { grid-template-columns: 38vw minmax(0, 1fr); grid-template-rows: 1fr; }
+  .at-go { position: static; }
+}
+
+.gps-turn {
+  color: #fff; background: #103960; border-left: 4px solid #4fc3ff;
+  padding: .48rem .75rem; font: 700 1.15rem/1.1 var(--cond);
+  font-variant-numeric: tabular-nums;
+}
+.gps-turn:not([hidden]) + .tescard { display: none; }
+.contact .departure {
+  position: sticky; bottom: -1.3rem; padding: .6rem 0;
+  background: #121a29; border-top: 1px solid var(--glass-line);
+}
+#cReason { color: var(--sem); font-weight: 700; }
+#cReason:empty { display: none; }
+@media (max-width: 900px) {
+  .gps-turn { font-size: .96rem; padding: .4rem; }
+  .contact .departure { justify-content: center; gap: .3rem; }
+  .contact .departure button { width: 100%; }
 }

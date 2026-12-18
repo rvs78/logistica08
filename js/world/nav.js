@@ -22,32 +22,78 @@ function nearestNode(G, x, z) {
   return best;
 }
 // Els dos extrems del tram de carrer on és un punt (si és en un carrer), per sortir en la bona direcció.
-function segmentEnds(x, z) {
-  const fi = x / P, fj = z / P, ri = Math.round(fi), rj = Math.round(fj);
-  if (Math.abs(fi - ri) * P < 12) { const j0 = Math.max(0, Math.min(ROWS - 1, Math.floor(fj))); return [key(ri, j0), key(ri, j0 + 1)]; }
-  if (Math.abs(fj - rj) * P < 12) { const i0 = Math.max(0, Math.min(COLS - 1, Math.floor(fi))); return [key(i0, rj), key(i0 + 1, rj)]; }
-  return null;
-}
-function dijkstra(G, starts, goals) {
-  const dist = new Map(), prev = new Map(), done = new Set();
-  for (const [k, d] of starts) if (G.nodes.has(k)) dist.set(k, d);
-  while (true) {
-    let u = null, ud = Infinity;
-    for (const [k, d] of dist) if (!done.has(k) && d < ud) { ud = d; u = k; }
-    if (u === null) return null;
-    if (goals.has(u)) { const path = [u]; while (prev.has(path[0])) path.unshift(prev.get(path[0])); return { path, d: ud + goals.get(u) }; }
-    done.add(u);
-    for (const [v, w] of G.adj.get(u)) { const nd = ud + w; if (nd < (dist.get(v) ?? Infinity)) { dist.set(v, nd); prev.set(v, u); } }
+function connections(G, x, z) {
+  const edges = new Map();
+  const add = k => {
+    const n = G.nodes.get(k);
+    if (n) edges.set(k, Math.hypot(n.x - x, n.z - z));
+  };
+  if (x >= COLS * P) {
+    // Des de l'esplanada es pot anar directament a la porta o a Cartagena.
+    add('H');
+    for (let j = 0; j <= ROWS; j++) add(key(COLS, j));
+    return edges;
   }
+  const i = Math.round(x / P), j = Math.round(z / P);
+  const vertical = Math.abs(x - i * P) < 12, horizontal = Math.abs(z - j * P) < 12;
+  if (vertical && horizontal) add(key(i, j));
+  else if (vertical || horizontal) {
+    const a = vertical ? key(i, Math.floor(z / P)) : key(Math.floor(x / P), j);
+    const b = vertical ? key(i, Math.ceil(z / P)) : key(Math.ceil(x / P), j);
+    add(a); add(b);
+    // No inicialitzar Dijkstra a l'altra banda d'un tall o de la zona vermella.
+    if (edges.size === 2 && !G.adj.get(a).some(([k]) => k === b))
+      edges.delete(edges.get(a) > edges.get(b) ? a : b);
+  }
+  if (!edges.size) add(nearestNode(G, x, z).k);
+  return edges;
 }
-/** Ruta de (x,z) a (tx,tz) com a llista de punts. */
+
+/** Camí mínim incloent la distància fins als extrems i el tram final. */
 export function route(G, x, z, tx, tz, toHospital = false) {
-  const ends = segmentEnds(x, z);
-  const starts = ends ? ends.filter(k => G.nodes.has(k)).map(k => [k, Math.hypot(G.nodes.get(k).x - x, G.nodes.get(k).z - z)]) : [[nearestNode(G, x, z).k, 0]];
-  const goals = new Map();
-  if (toHospital) goals.set('H', 0);
-  else { const te = segmentEnds(tx, tz); (te || [nearestNode(G, tx, tz).k]).forEach(k => goals.set(k, Math.hypot(G.nodes.get(k).x - tx, G.nodes.get(k).z - tz))); }
-  const res = dijkstra(G, starts, goals);
-  if (!res) return { pts: [[x, z], [tx, tz]], d: Math.hypot(tx - x, tz - z) };
-  return { pts: [[x, z], ...res.path.map(k => [G.nodes.get(k).x, G.nodes.get(k).z]), [tx, tz]], d: res.d };
+  const starts = connections(G, x, z);
+  const goals = toHospital ? new Map([['H', 0]]) : connections(G, tx, tz);
+  const dist = new Map(starts), prev = new Map(), done = new Set();
+  let end = null, d = Infinity;
+  // Dins del mateix tram obert, sense volta per la cruïlla.
+  if (!toHospital && starts.size === 2 && [...starts.keys()].every(k => goals.has(k)))
+    d = Math.hypot(x - tx, z - tz);
+  while (true) {
+    let u = null, ud = d;
+    for (const [k, cost] of dist) if (!done.has(k) && cost < ud) { u = k; ud = cost; }
+    if (u === null) break;
+    if (goals.has(u) && ud + goals.get(u) < d) { end = u; d = ud + goals.get(u); }
+    done.add(u);
+    for (const [v, w] of G.adj.get(u)) {
+      if (ud + w < (dist.get(v) ?? Infinity)) { dist.set(v, ud + w); prev.set(v, u); }
+    }
+  }
+  const pts = [[tx, tz]];
+  for (let k = end; k; k = prev.get(k)) {
+    const n = G.nodes.get(k);
+    if (n.x !== pts[0][0] || n.z !== pts[0][1]) pts.unshift([n.x, n.z]);
+  }
+  if (x !== pts[0][0] || z !== pts[0][1]) pts.unshift([x, z]);
+  return { pts, d };
+}
+
+/** Primer canvi de direcció del GPS. L'eix +Z correspon al sud. */
+export function nextTurn(points, heading) {
+  if (!points?.length) return null;
+  let previous = heading, distance = 0;
+  for (let k = 1; k < points.length; k++) {
+    const [x, z] = points[k - 1], [tx, tz] = points[k];
+    const length = Math.hypot(tx - x, tz - z);
+    // El primer punt pot ser el centre d'una cruïlla que ja estem creuant.
+    if (length < 9 && k === 1) continue;
+    const bearing = Math.atan2(tx - x, tz - z);
+    const delta = Math.atan2(Math.sin(bearing - previous), Math.cos(bearing - previous));
+    if (Math.abs(delta) > .72) {
+      const turn = Math.abs(delta) > 2.45 ? 'back' : delta > 0 ? 'left' : 'right';
+      return { turn, distance: Math.round(distance) };
+    }
+    previous = bearing;
+    distance += length;
+  }
+  return distance ? { turn: 'ahead', distance: Math.round(distance) } : null;
 }

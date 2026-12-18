@@ -6,14 +6,14 @@ import { reducedMotion } from '../intro.js';
 
 const tex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 
-export function createInterior(canvas, { models = null } = {}) {
+export function createInterior(canvas, { models = null, hospital = false } = {}) {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch { return null; }
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .9;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#0d1118');
   const cam = new THREE.PerspectiveCamera(58, 1, .05, 30);
-  const W = 2.0, H = 2.0, L = 3.8; // amplada (x), alçada (y), llargada (z: −z cap a la cabina)
+  const W = hospital ? 3.6 : 2, H = hospital ? 2.65 : 2, L = 3.8; // amplada (x), alçada (y), llargada (z: −z cap a la cabina)
   // Llum: plafons del sostre + reforç blau de les llums d'emergència.
   scene.add(new THREE.HemisphereLight('#f4f7ff', '#3a3f48', .75));
   const key = new THREE.PointLight('#fff6ea', 5, 6, 1.6); key.position.set(0, H - .15, .2); scene.add(key);
@@ -25,9 +25,33 @@ export function createInterior(canvas, { models = null } = {}) {
   // Caixa de l'habitacle (cares interiors).
   const shell = new THREE.Mesh(new THREE.BoxGeometry(W, H, L), [M('#e9edf1'), M('#e9edf1'), M('#f4f6f8'), M('#3b4048', { roughness: .95 }), M('#e9edf1'), M('#dfe4ea')]);
   shell.material.forEach(m => { m.side = THREE.BackSide; }); shell.position.set(0, H / 2, 0); scene.add(shell);
+  if (hospital) {
+    // Divisòries de lona, costures i sòcol rentable del box de campanya.
+    const cloth = tex(1024, 512, (ctx, w, h) => {
+      for (let x = 0; x < w; x++) {
+        const light = 78 + 5 * Math.cos(x * .085) + 1.8 * Math.cos(x * .21);
+        ctx.fillStyle = 'hsl(47, 21%, ' + light + '%)';
+        ctx.fillRect(x, 0, 1, h);
+      }
+      ctx.fillStyle = '#345661'; ctx.fillRect(0, 344, w, 168);
+      ctx.fillStyle = '#e3b52d'; ctx.fillRect(0, 351, w, 5);
+      for (let x = 0; x < w; x += 256) {
+        ctx.fillStyle = '#51656a'; ctx.fillRect(x, 0, 9, h);
+        ctx.fillStyle = '#adb9b8'; ctx.fillRect(x + 2, 0, 3, h);
+      }
+    });
+    for (const i of [0, 1, 4, 5]) shell.material[i].map = cloth;
+    const sign = tex(768, 160, (ctx, w, h) => {
+      ctx.fillStyle = '#123b4e'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 68px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('PMA  /  GLÒRIES', w / 2, 102);
+    });
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.34, .28), new THREE.MeshBasicMaterial({ map: sign }));
+    plate.position.set(-W / 2 + .03, 1.48, -.6); plate.rotation.y = Math.PI / 2; scene.add(plate);
+  }
   // Terra antilliscant amb franja groga
   box(W - .02, .01, L - .02, M('#2c3138', { roughness: 1 }), 0, .005, 0);
-  box(.08, .012, L - .1, M('#f2e800'), .2, .012, 0);
+  if (!hospital) box(.08, .012, L - .1, M('#f2e800'), .2, .012, 0);
   // Plafons de llum al sostre
   const lamp = M('#ffffff', { emissive: '#fff8ec', emissiveIntensity: 1.6 });
   box(.5, .03, .9, lamp, 0, H - .02, .3); box(.5, .03, .9, lamp, 0, H - .02, -1.2);
@@ -63,7 +87,11 @@ export function createInterior(canvas, { models = null } = {}) {
   box(.04, 1.9, .04, M('#9aa3ad'), 0, .95, L / 2 - .03);
   // Bossa de material a terra i sèrum penjat
   box(.45, .28, .3, M('#e65100'), .45, .14, .5);
-  const iv = new THREE.Mesh(new THREE.BoxGeometry(.12, .2, .04), new THREE.MeshStandardMaterial({ color: '#dff3ff', transparent: true, opacity: .7 })); iv.position.set(sx, 1.7, -.8); scene.add(iv);
+  const iv = new THREE.Mesh(new THREE.BoxGeometry(.12, .2, .04), new THREE.MeshStandardMaterial({ color: '#dff3ff', transparent: true, opacity: .7 })); iv.position.set(sx - .28, 1.7, -.8); scene.add(iv);
+  const metal = M('#8c959b', { metalness: .4, roughness: .47 });
+  box(.022, 1.3, .022, metal, sx - .38, 1.24, -.8);
+  box(.13, .02, .02, metal, sx - .33, 1.85, -.8);
+  box(.01, .08, .01, metal, sx - .28, 1.82, -.8);
 
   let vict = null, mixer = null, gauze = null, raf = 0, t = 0, last = performance.now(), stopped = false;
   const vital = { hr: 80, rr: 16, flat: false };
@@ -84,15 +112,18 @@ export function createInterior(canvas, { models = null } = {}) {
   }
   const size = () => { const w = canvas.clientWidth || 400, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
   const ro = new ResizeObserver(size); ro.observe(canvas); size();
-  cam.position.set(.55, 1.5, 1.15); const look = new THREE.Vector3(sx, .8, -.45); cam.lookAt(look);
+  cam.position.set(hospital ? .95 : .55, hospital ? 1.64 : 1.5, 1.15); const look = new THREE.Vector3(sx, .9, -.24); cam.lookAt(look);
   const frame = () => {
     if (stopped) return; raf = requestAnimationFrame(frame);
     const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; t += dt;
     const still = reducedMotion();
-    // Respiració visible: el pit (tot el cos) puja i baixa segons la FR.
-    if (vict) { const br = vital.rr > 0 && !vital.flat ? Math.sin(t * Math.PI * 2 * vital.rr / 60) : 0; vict.scale.y = vict.userData.s * (1 + (still ? 0 : br * .02)); }
-    blue.intensity = still ? 1.2 : (Math.sin(t * 9) > 0 ? 3 : .4);
-    if (!still) { cam.position.y = 1.5 + Math.sin(t * 1.7) * .006; cam.lookAt(look); } // traqueteig suau
+    // Respiració local al tòrax, amb el cap i la llitera estables.
+    if (vict?.chest) {
+      const cycle = !still && vital.rr && !vital.flat ? Math.sin(t * Math.PI * 2 * vital.rr / 60) : 0;
+      vict.chest.scale.set(1 + .014 * cycle, 1, 1 + .045 * cycle);
+    }
+    blue.intensity = hospital ? 0 : still ? 1.2 : (Math.sin(t * 9) > 0 ? 3 : .4);
+    if (!hospital && !still) { cam.position.y = 1.5 + Math.sin(t * 1.7) * .006; cam.lookAt(look); }
     drawECG(); renderer.render(scene, cam);
   };
   frame();
@@ -103,14 +134,14 @@ export function createInterior(canvas, { models = null } = {}) {
       if (gauze) { scene.remove(gauze); gauze = null; }
       vital.hr = vit.hr || 0; vital.rr = vit.breathes ? vit.rr : 0; vital.flat = !vit.hr;
       const I = instance(models, victimModel(v));
-      if (!I) return;
+      if (!I) return false;
       const o = I.obj; if (I.actions.idle) { I.play('idle', 0); I.mixer.update(.4); }
       const g = new THREE.Group(); g.add(o);
       const b = new THREE.Box3().setFromObject(o), hgt = b.getSize(new THREE.Vector3()).y || 1.6, s = 1.62 / hgt;
       o.scale.setScalar(s); o.position.y = -b.min.y * s;
       g.rotation.x = -Math.PI / 2; g.rotation.z = Math.PI; // estirada, amb el cap cap a la cabina
       g.position.set(sx, .9, -1.05);
-      const holder = new THREE.Group(); holder.add(g); holder.userData.s = 1; scene.add(holder); vict = holder;
+      const holder = new THREE.Group(); holder.add(g); holder.chest = o.getObjectByName('spine_03'); scene.add(holder); vict = holder;
       // Braços estirats al llarg del cos (la postura de repòs els deixa enlaire quan la víctima jau).
       holder.updateMatrixWorld(true);
       const wq = new THREE.Quaternion(); o.getWorldQuaternion(wq);
@@ -125,13 +156,13 @@ export function createInterior(canvas, { models = null } = {}) {
         const low = o.getObjectByName(n.replace('upper', 'lower')); if (low) low.quaternion.identity();
       }
       holder.updateMatrixWorld(true);
+      return true;
     },
     /** Efecte visible d'una maniobra. */
     act(kind) {
       if (kind === 'bleed' && !gauze) { gauze = new THREE.Mesh(new THREE.BoxGeometry(.28, .04, .22), M('#ffffff', { roughness: 1 })); gauze.position.set(sx, 1.02, -.25); scene.add(gauze); }
       if (kind === 'airway' && vict) vict.rotation.x = -.04;
       if (kind === 'pls' && vict) { vict.rotation.z = .35; vict.position.x = .05; }
-      if (kind === 'rcp') vital.flat = vital.flat; // no canvia res: en una víctima de catàstrofe la RCP no fa tornar el pols
     },
     setVitals(vit) { vital.hr = vit.hr || 0; vital.rr = vit.breathes ? vit.rr : 0; vital.flat = !vit.hr; },
     dispose() {

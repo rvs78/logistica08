@@ -107,7 +107,7 @@ body[data-screen="login"] #app { max-width: none; padding: 0; flex: 1; display: 
 .modal { position: fixed; inset: 0; background: rgba(20, 26, 44, .55); z-index: 60; display: grid; place-items: center; padding: 16px; }
 .dlg { background: #fff; border-radius: 22px; width: min(640px, 100%); max-height: 92vh; overflow: auto; }
 .dlg.wide { width: min(1080px, 100%); }
-.dlg header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.3rem .4rem; position: sticky; top: 0; background: #fff; z-index: 2; }
+.dlg > header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.3rem .4rem; position: sticky; top: 0; background: #fff; z-index: 2; }
 .dlg header h2 { display: flex; gap: .4em; align-items: center; margin: 0; }
 .dlg .iconbtn:hover { background: var(--bg); }
 .dlg-body { padding: .4rem 1.3rem 1.3rem; }

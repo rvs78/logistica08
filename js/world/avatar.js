@@ -41,29 +41,34 @@ export function avatarMesh(kind = 'f') {
   g.add(head, hair);
   if (A.ponytail) { const pt = new THREE.Mesh(new THREE.CapsuleGeometry(.06, .2, 4, 8), M(A.hair)); pt.position.set(0, 1.66, -.17); pt.rotation.x = .5; g.add(pt); }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  g.scale.setScalar(1.9); // una mica més gran perquè es vegi des de la càmera zenital
+  g.scale.setScalar(.96);
   g.userData = { legs, arms };
   return g;
 }
 
 export class Walker {
-  constructor(mesh, colliders) { this.mesh = mesh; this.col = colliders; this.x = 0; this.z = 0; this.h = 0; this.v = 0; this.r = .45; this.phase = 0; this.input = {}; }
-  place(x, z, h) { this.x = x; this.z = z; this.h = h; this.mesh.position.set(x, 0, z); this.mesh.rotation.y = h; }
+  constructor(mesh, colliders, vehicle = null) { this.vehicle = vehicle; this.mesh = mesh; this.col = colliders; this.x = 0; this.z = 0; this.h = 0; this.v = 0; this.r = .45; this.speed = this.phase = 0; this.input = {}; }
+  place(x, z, h) { this.x = x; this.z = z; this.h = h; this.v = this.speed = 0; this.mesh.position.set(x, 0, z); this.mesh.rotation.y = h; }
+  blocked(x, z) {
+    if (this.vehicle?.overlaps(x, z, this.r) && !this.vehicle.overlaps(this.x, this.z, this.r)) return true;
+    return isBlocked(this.col, x, z, this.r);
+  }
   step(dt) {
     const I = this.input;
     // A peu, controls relatius al TES (la càmera va darrere): A/D giren, W endavant, S enrere.
     this.h += ((I.left ? 1 : 0) - (I.right ? 1 : 0)) * 2.6 * dt;
-    const fwd = (I.up ? 1 : 0) - (I.down ? .55 : 0), n = Math.abs(fwd);
-    const sp = (I.run ? 6.2 : 3.6) * fwd;
-    if (n) {
-      const dx = Math.sin(this.h), dz = Math.cos(this.h);
-      const nx = this.x + dx * sp * dt, nz = this.z + dz * sp * dt;
-      if (!isBlocked(this.col, nx, nz, this.r)) { this.x = nx; this.z = nz; }
-      else if (!isBlocked(this.col, nx, this.z, this.r)) this.x = nx;
-      else if (!isBlocked(this.col, this.x, nz, this.r)) this.z = nz;
-      this.v = Math.abs(sp); this.phase += dt * Math.abs(sp) * 2.6;
-    } else { this.v = 0; this.phase *= .8; }
-    const sw = Math.sin(this.phase) * (n ? .6 : 0);
+    const fwd = Number(!!I.up) - Number(!!I.down);
+    const target = fwd < 0 ? -1.25 : fwd * (I.run ? 4.7 : 1.9);
+    this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), 12 * dt);
+    const dx = Math.sin(this.h) * this.speed * dt, dz = Math.cos(this.h) * this.speed * dt;
+    const x = this.x, z = this.z;
+    if (!this.blocked(x + dx, z)) this.x += dx;
+    if (!this.blocked(this.x, z + dz)) this.z += dz;
+    const distance = Math.hypot(this.x - x, this.z - z);
+    this.v = dt ? distance / dt : 0;
+    if (!distance) this.speed = 0;
+    this.phase += distance * 4 * Math.sign(this.speed);
+    const sw = Math.sin(this.phase) * Math.min(.6, this.v * .3);
     const { legs, arms } = this.mesh.userData;
     if (legs && arms) { legs[0].rotation.x = sw; legs[1].rotation.x = -sw; arms[0].rotation.x = -sw * .8; arms[1].rotation.x = sw * .8; }
     this.mesh.position.set(this.x, 0, this.z); this.mesh.rotation.y = this.h;

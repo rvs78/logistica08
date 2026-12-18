@@ -36,9 +36,9 @@ export function evaluate(g) {
     const cs0 = v.triage?.color ? colorScore(ref.color, v.triage.color) : { v: 0, kind: 'none' };
     const cs = v.triage?.hint ? { ...cs0, v: cs0.v * .8 } : cs0; // la pista (esquema START) compta menys
     // F5: maniobres immediates a bord (partides antigues: camí de l'algoritme al box).
-    const ps = !v.triage?.color ? { v: 0, notes: [] } : v.triage.man ? maneuverScore(v, atTriage, v.triage.man) : pathScore(atTriage, v.triage.steps || [], v.triage.rrEst);
+    const ps = !v.triage?.color ? { v: 0, notes: [] } : v.triage.man ? maneuverScore(v, v.care?.vitAt || atTriage, v.triage.man) : pathScore(atTriage, v.triage.steps || [], v.triage.rrEst);
     const initRed = startRef(vit0).color === 'red';
-    const onTime = initRed ? !!(v.deliveredAt && !v.lost && (!v.deadline || v.deliveredAt <= v.deadline)) : null;
+    const onTime = initRed ? v.deliveredAt != null && !v.lost && (!v.deadline || v.deliveredAt <= v.deadline) : null;
     const notes = [], refs = [];
     // Cada error porta la diapositiva de la UD3 on es treballa (REQ-09).
     const N = (txt, d) => { notes.push(`${txt} (diap. ${d})`); refs.push(d); };
@@ -54,7 +54,7 @@ export function evaluate(g) {
       if (!v.retriage) N('Ha empitjorat al PMA i no li has fet el retriatge: el triatge és continu i dinàmic.', '27');
       else { const rr = startRef(v.retriage.vitAt).color; if (rr !== v.retriage.color) N(`Retriatge: ${COLORS[v.retriage.color].n.toUpperCase()} quan ara era ${COLORS[rr].n.toUpperCase()}. ${startRef(v.retriage.vitAt).why}`, '27 i 30–31'); }
     }
-    if (onTime === false) N(v.deliveredAt ? 'Ha arribat a l\'hospital després del seu temps límit: els vermells necessiten tractament immediat.' : 'Víctima vermella que no ha arribat a l\'hospital a temps: els vermells necessiten tractament immediat.', '32');
+    if (onTime === false) N(v.deliveredAt != null ? 'Ha arribat a l\'hospital després del seu temps límit: els vermells necessiten tractament immediat.' : 'Víctima vermella que no ha arribat a l\'hospital a temps: els vermells necessiten tractament immediat.', '32');
     return { id: v.id, v, cRef, cWant, cGot, ref: ref.color, got: v.triage?.color || null, acc: cs, path: ps, onTime, notes, refs, hosp: cWant === 'carrega' };
   });
 

@@ -118,11 +118,11 @@ export const SENDERS = {
 export const RADIO = {
   start: [
     ['CECAT', 'SISMICAT activat. Terratrèmol de magnitud 6,1 a les 06:42. H+6: fase secundària. Prioritat sanitària: transport sanitari i hospital de campanya.'],
-    ['CECOS', `${'SVB Glòries 1'}, l'Àrea Sanitària de les Glòries és operativa: feu el triatge a bord i porteu-hi les víctimes; el PMA les estabilitza. Sant Pau i el Clínic estan saturats: tots els trasllats, al PMA de les Glòries.`],
+    ['CECOS', `${'SVB Glòries 1'}, l'Àrea Sanitària de les Glòries és operativa: porteu-hi les víctimes per fer el triatge START; el PMA les estabilitza. Sant Pau i el Clínic estan saturats: tots els trasllats, al PMA de les Glòries.`],
     ['CECAT', 'Bombers treballen a Provença entre Lepant i Padilla. Zona vermella: només rescat. No hi entreu.']
   ],
   redZone: ['CECAT', 'SVB Glòries 1, sou dins la zona vermella! Només hi treballen els equips de rescat. Sortiu-ne ara.'],
-  hospital: ['PMA', 'Rebut. Les rebem segons el color que els heu posat i les passem a la seva zona.'],
+  hospital: ['PMA', 'Rebut. Descarregueu les lliteres i feu el triatge START al PMA.'],
   allDone: ['CECOS', 'SVB Glòries 1, no queden avisos pendents a la vostra zona. Bona feina: tanqueu l\'operació i feu el balanç.']
 };
 

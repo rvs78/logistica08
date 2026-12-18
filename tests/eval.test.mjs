@@ -1,7 +1,7 @@
 // Proves de la puntuació (spec 003, criteri 2). node tests/eval.test.mjs
 import assert from 'node:assert/strict';
 import { evaluate } from '../js/eval.js';
-import { buildVictims, startRef, contactRef } from '../js/triage/start.js';
+import { buildVictims, startRef, contactRef, deteriorate } from '../js/triage/start.js';
 import { COLORS } from '../data/scenario.js';
 const need = c => ({ green: ['walk'], black: ['walk', 'breath', 'airway'] }[c]);
 function play(mutate = () => {}) {
@@ -82,3 +82,20 @@ console.log('eval.test: retriatge OK');
   assert.ok(cover.total > load.total, `cobrir (${cover.total}) > carregar (${load.total})`);
   console.log('eval.test: vermell en parada abans del contacte OK');
 }
+
+// Els canvis durant el trasllat no reescriuen l'estat en què es van fer les maniobres.
+{
+  const game = play();
+  const v = game.victims.find(v => v.arch === 'no_pulse');
+  v.care = { man: ['bleed'], vitAt: { ...v.vit }, at: 100 };
+  v.lost = true; v.lostAt = 150; v.vit = deteriorate(v);
+  v.triage = { ...v.triage, color: 'black', zone: COLORS.black.zone, man: v.care.man, vitAt: v.vit };
+  const row = evaluate(game).rows.find(r => r.id === v.id);
+  assert.equal(row.acc.v, 1);
+  assert.equal(row.path.v, 1);
+  assert.equal(row.onTime, false);
+  console.log('eval.test: maniobres a bord, canvi en ruta i color al PMA OK');
+}
+
+// Una arribada dins el primer segon de simulació també és una entrega vàlida.
+assert.equal(evaluate(play(v => { v.deliveredAt = 0; })).total, perfect.total);

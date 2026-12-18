@@ -15,7 +15,8 @@ export function modelPreview(canvas, name, { active = () => true } = {}) {
   const rim = new THREE.DirectionalLight('#2f7bff', 2.2); rim.position.set(-3, 2, -2); scene.add(rim);
   const warm = new THREE.DirectionalLight('#ff6a13', 1.1); warm.position.set(3, .5, -2); scene.add(warm);
   let obj = null, mixer = null, raf = 0, last = performance.now(), t = 0, stopped = false;
-  const size = () => { const w = canvas.clientWidth || 200, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+  let dirty = true;
+  const size = () => { dirty = true; const w = canvas.clientWidth || 200, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
   const ro = new ResizeObserver(size); ro.observe(canvas); size();
   const frame = () => {
     if (stopped) return;
@@ -23,9 +24,10 @@ export function modelPreview(canvas, name, { active = () => true } = {}) {
     const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
     // Només es mou si no s'ha demanat reduir el moviment i la targeta està seleccionada, enfocada o amb el ratolí a sobre.
     const moving = !reducedMotion() && active();
+    if (!moving && !dirty) return;
     if (mixer && moving) mixer.update(dt);
     if (obj && moving) { t += dt; obj.rotation.y = -.25 + Math.sin(t * .6) * .45; }
-    renderer.render(scene, cam);
+    renderer.render(scene, cam); dirty = false;
   };
   new GLTFLoader().load(`./assets/models/${name}.glb`, g => {
     if (stopped) { g.scene.traverse(o => o.geometry?.dispose()); return; }

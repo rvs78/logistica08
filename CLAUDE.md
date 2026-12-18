@@ -7,6 +7,6 @@ Joc estàtic (GitHub Pages, sense compilació) de triatge START en món obert pe
 - three.js 0.187 a `vendor/three.module.js` + `vendor/three.core.js` (import map a `index.html`).
 - Abans de publicar: `node tests/start.test.mjs`, `node tests/eval.test.mjs` i `python tests/e2e.py http://localhost:8765/ <dir>` sense errors; puja `version.json`.
 - Terminologia del SEM Catalunya: CECOS (Centre Coordinador del SEM, trucades i avisos), CECAT (Protecció Civil), unitat SVB, Àrea Sanitària amb PMA i PME. L'uniforme de l'avatar és a `UNIFORM` (pendent de validar).
-- Triatge (des del 18-12-2026): primer contacte al carrer i atenció a bord a `js/triage/card.js` (maniobres + fitxa de pistes + color); interior 3D a `js/world/interior.js`. El box per passos (`js/triage/box.js`) ja no s'obre; només se'n fa servir `patientSVG`.
+- Triatge (des del 18-12-2026): primer contacte al carrer, maniobres a bord i fitxa amb color START al PMA (`js/triage/card.js`). Trasllat a `js/transport.js` i interiors 3D a `js/world/interior.js`. El box per passos (`js/triage/box.js`) ja no s'obre; només se'n fa servir `patientSVG`.
 - Balanç (F4): línia de temps i mapa del recorregut a `js/debrief.js`; diapositives de cada error a `SLIDES` (`js/eval.js`).
 - Recursos: textures a `assets/tex` (Poly Haven), models a `assets/models` (scripts a `tools/blender/`, cal Blender 4.5 + MPFB), veus a `assets/audio/voices` (`node tools/voices/build.mjs` després de canviar qualsevol frase de `data/scenario.js` o `data/voices.js`). Crèdits a `assets/CREDITS.md`.

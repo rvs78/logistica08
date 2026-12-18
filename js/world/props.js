@@ -41,7 +41,22 @@ export class Batch {
       if (!list.length || !mats[k]) continue;
       const hasColor = list.some(g => g.attributes.color);
       list.forEach(g => { if (hasColor && !g.attributes.color) paint(g, '#ffffff'); if (!hasColor && g.attributes.color) g.deleteAttribute('color'); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); });
-      const mesh = new THREE.Mesh(mergeGeometries(list), mats[k]); mesh.name = 'city:' + k; mesh.castShadow = !!cast[k]; mesh.receiveShadow = receive; scene.add(mesh); out[k] = mesh;
+      // Els objectes més nombrosos s'agrupen per sectors. Three.js pot descartar
+      // sectors sencers fora de càmera, també al pas de les ombres.
+      const sectors = new Map();
+      for (const part of list) {
+        const pos = part.attributes.position;
+        const id = (k === 'vc' || k === 'rubble')
+          ? Math.floor(pos.getX(0) / (P * 2)) + ',' + Math.floor(pos.getZ(0) / (P * 2)) : 'all';
+        if (!sectors.has(id)) sectors.set(id, []);
+        sectors.get(id).push(part);
+      }
+      const group = new THREE.Group(); group.name = 'city:' + k;
+      for (const pieces of sectors.values()) {
+        const mesh = new THREE.Mesh(mergeGeometries(pieces), mats[k]);
+        mesh.castShadow = !!cast[k]; mesh.receiveShadow = receive; group.add(mesh);
+      }
+      scene.add(group); out[k] = group;
     }
     return out;
   }
@@ -238,29 +253,29 @@ export function buildProps(scene, ctx) {
   let guard = 0;
   for (let n = 0; n < nAb && guard++ < 400;) { // aparcats arran de vorera, alguns de través
     const s = pick(), t = s.a + 4 + r() * (s.b - s.a - 8), skew = r() < .25 ? (r() - .5) * .9 : (r() - .5) * .1;
-    const p = tryRoad(s, t, 3.6, 4.6, 2.3); if (!p) continue;
+    const p = tryRoad(s, t, 4.8, 4.6, 2.3); if (!p) continue;
     vc(carGeos[Math.floor(r() * carGeos.length)], mat4(p[0], 0, p[1], (s.axis === 'v' ? 0 : Math.PI / 2) + (r() < .5 ? Math.PI : 0) + skew));
     circle(p[0], p[1], 2.3); n++;
   }
   guard = 0;
   for (let n = 0; n < nBins && guard++ < 400;) { // illa de contenidors de recollida selectiva
     const s = pick(), t = s.a + 6 + r() * (s.b - s.a - 12);
-    const p = tryRoad(s, t, 4.0, 9.4, 1.6); if (!p) continue;
+    const p = tryRoad(s, t, 4.3, 9.4, 1.6); if (!p) continue;
     const along = s.axis === 'v' ? 0 : Math.PI / 2, fall = r() < .35 ? Math.floor(r() * 4) : -1;
     for (let k = 0; k < 5; k++) {
-      const [x, z] = s.at(t - 3.8 + k * 1.9, 4.0), ry = s.ry;
+      const [x, z] = s.at(t - 3.8 + k * 1.9, 4.3), ry = s.ry;
       if (k === fall) { // bolcat cap a la calçada, amb bosses escampades
         vc(pre.bins[k % 5], mat4(x, .66, z, ry, -Math.PI / 2, 0));
         for (let b = 0; b < 5; b++) { const [bx, bz] = s.at(t - 3.8 + k * 1.9 + (r() - .5) * 3, 1.4 + r() * 2.2); vc(pre.bag, mat4(bx, 0, bz, r() * 6, 0, 0, .7 + r() * .5)); }
       } else vc(pre.bins[k % 5], mat4(x, 0, z, ry + (r() - .5) * .25));
     }
-    for (const o of [-2.8, 0, 2.8]) { const [cx, cz] = s.at(t + o, 3.8); circle(cx, cz, 1.6); }
+    for (const o of [-2.8, 0, 2.8]) { const [cx, cz] = s.at(t + o, 4.3); circle(cx, cz, 1.6); }
     n++;
   }
   guard = 0;
   for (let n = 0; n < nRub && guard++ < 300;) { // runa a la calçada, amb cons
     const s = pick(), t = s.a + 8 + r() * (s.b - s.a - 16);
-    const p = tryRoad(s, t, 3.2, 7, 2.6); if (!p) continue;
+    const p = tryRoad(s, t, 4.7, 7, 2.6); if (!p) continue;
     debris(p[0], p[1], 9, 2.1, 1.0, true);
     for (const o of [-4.5, -3, 3, 4.5]) { const [cx, cz] = s.at(t + o, 2.2 + Math.abs(o) * .2); vc(pre.cone, mat4(cx, 0, cz, r() * 3, r() < .2 ? Math.PI / 2 : 0, 0)); }
     n++;
@@ -268,7 +283,7 @@ export function buildProps(scene, ctx) {
   guard = 0;
   for (let n = 0; n < nOver && guard++ < 300;) { // cotxes bolcats o aixafats per la runa
     const s = pick(), t = s.a + 5 + r() * (s.b - s.a - 10);
-    const p = tryRoad(s, t, 3.4, 5, 2.4); if (!p) continue;
+    const p = tryRoad(s, t, 4.9, 5, 2.4); if (!p) continue;
     const g = carGeos[Math.floor(r() * carGeos.length)], ry = (s.axis === 'v' ? 0 : Math.PI / 2) + (r() - .5) * .8, kind = n % 3;
     if (kind === 0) vc(g, mat4(p[0], 1.5, p[1], ry, 0, Math.PI));                                         // de cap per avall
     else if (kind === 1) vc(g, mat4(p[0], .9, p[1], ry, 0, Math.PI / 2 * (r() < .5 ? 1 : -1)));             // de costat

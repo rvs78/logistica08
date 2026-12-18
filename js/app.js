@@ -100,7 +100,7 @@ function login() {
         <p class="ts-kicker">06:42 · Terratrèmol M6,1 · Barcelona</p>
         <h1 class="ts-h1"><span>Rèplica</span><span class="bcn">BCN</span></h1>
         <p class="ts-band" aria-hidden="true"></p>
-        <p class="ts-lead">Ets TES del SEM. Sis hores després del terratrèmol, recorre l'Eixample, troba les víctimes, fes-les el <b>triatge START</b> a bord de l'ambulància i porta-les al PMA de les Glòries.</p>
+        <p class="ts-lead">Ets TES del SEM. Sis hores després del terratrèmol, recorre l'Eixample, troba les víctimes, porta-les al PMA de les Glòries i fes-hi el <b>triatge START</b>.</p>
         <nav class="ts-menu" aria-label="Menú principal">
           <button class="mi primary" data-m="start">${ic('player-play')}<span>Comença</span></button>
           <button class="mi" data-m="how">${ic('help')}<span>Com es juga</span></button>
@@ -221,10 +221,10 @@ function briefHTML() {
       <h3>${ic('checklist')} Com es juga</h3>
       <ol class="steps">
         <li><b>Respon les trucades del CECOS</b> (<kbd>R</kbd>): l'avís no apareix al mapa fins que el respons.</li>
-        <li><b>Condueix</b> fins a l'avís (ruta blava del minimapa). Si una rèplica talla un carrer, el GPS recalcula. No entris a la <b>zona vermella</b>: només hi treballen els Bombers.</li>
+        <li><b>Condueix</b> fins a l'avís (ruta blava del minimapa). Al mòbil, toca el minimapa per triar un avís. Si una rèplica talla un carrer, el GPS recalcula. No entris a la <b>zona vermella</b>: només hi treballen els Bombers.</li>
         <li><b>Baixa de l'ambulància</b> (<kbd>F</kbd>) i acosta't a peu a les víctimes. <b>Primer contacte</b>: demana-li que camini i mira si respira (obre la via aèria si no respira). Decideix: punt de trobada, llitera i ambulància (ha de ser a menys de 30 m; capacitat 2) o cobrir i comunicar.</li>
-        <li><b>Atenció a bord</b>: dins l'ambulància, fes només les maniobres immediates que calguin (obrir la via aèria, comprimir una hemorràgia, PLS). Quan premis <b>Envia a l'Hospital de Campanya</b> veuràs la fitxa amb l'estat de la víctima: aplica START, tria el <b>color</b> i on poses la <b>polsera</b>.</li>
-        <li><b>Hospital de campanya de les Glòries</b>: atura't a l'anell verd i lliura les víctimes al <b>PMA</b> (Punt Mèdic Avançat). Si un groc empitjora, el PMA et demana <b>retriatge</b>.</li>
+        <li><b>Atenció a bord.</b> Fes les maniobres immediates que calguin i torna al volant. Si la primera víctima requereix trasllat prioritari o portes dues víctimes, segueix la ruta blava fins a les Glòries. Amb una víctima estable pots recollir-ne una altra o seleccionar el PMA.</li>
+        <li><b>Hospital de campanya.</b> Atura’t dins l’anell verd i prem <kbd>E</kbd> o «Descarrega i fes START». Al PMA (Punt Mèdic Avançat), revisa la fitxa de cada víctima i tria el color START i on poses la polsera. Si algú empitjora, torna-hi per fer el retriatge.</li>
         <li><b>Balanç</b>: nota, matriu de triatge, errors explicats i informe PDF per a Classroom.</li>
       </ol>
     </section>
@@ -256,7 +256,7 @@ function briefScreen() {
         <b>${a.n}</b><small>${UNIT} · Suport Vital Bàsic</small><i class="avpick-tag" aria-hidden="true">${ic('check')} Seleccionat</i></button>`).join('')}</div>
       <div class="mission">
         <article class="mcard"><p class="mk">Situació</p><p>Dimarts, 06:42: terratrèmol M6,1. Ara són les 12:42 (<b>H+6</b>, fase secundària). SISMICAT activat. Sant Pau i el Clínic, saturats.</p></article>
-        <article class="mcard"><p class="mk">Missió</p><p>Respon el <b>CECOS</b>, baixa a peu a cada avís, fes el primer contacte, fes el <b>triatge START a bord</b> de l'ambulància i porta les víctimes al <b>PMA de les Glòries</b>.</p></article>
+        <article class="mcard"><p class="mk">Missió</p><p>Respon el <b>CECOS</b>, baixa a peu a cada avís, fes el primer contacte, porta les víctimes al <b>PMA de les Glòries</b> i fes-hi el <b>triatge START</b>.</p></article>
         <article class="mcard"><p class="mk">Atenció</p><p>El <b>CECAT</b> avisa de rèpliques i carrers tallats. No entris a la zona vermella. Els vermells tenen poc temps.</p></article>
         <ul class="legend" aria-label="Controls">
           <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> conduir / caminar</li><li><kbd>F</kbd> baixar / pujar</li><li><kbd>E</kbd> atendre</li><li><kbd>R</kbd> respondre</li><li><kbd>H</kbd> sirena</li><li><kbd>V</kbd> vista</li>
@@ -410,7 +410,7 @@ function resultScreen() {
       <h2>${ic('timeline')} Línia de temps del torn</h2>
       <p class="muted">Cada fila és una víctima, des de la trucada del CECOS fins al triatge. Temps en minuts de joc des de l'inici del torn.</p>
       <div class="tlwrap">${tl.rows.length ? timelineSVG(tl) : '<p class="muted">No has respost cap avís.</p>'}</div>
-      <ul class="tllegend" aria-hidden="true"><li><i class="lg-wait"></i>Esperant atenció</li><li><i class="lg-ride"></i>A bord de l'ambulància</li><li><i class="lg-pma"></i>Al PMA, esperant el triatge (partides antigues)</li><li><i class="lg-tri"></i>Triatge (color assignat)</li><li><i class="lg-dec"></i>Enviada al punt de trobada</li><li><i class="lg-dec cov"></i>Coberta (morta)</li><li><i class="lg-dl"></i>Temps límit d'un vermell</li><li><i class="lg-lost">✕</i>Parada</li></ul>
+      <ul class="tllegend" aria-hidden="true"><li><i class="lg-wait"></i>Esperant atenció</li><li><i class="lg-ride"></i>A bord de l'ambulància</li><li><i class="lg-pma"></i>Al PMA, esperant el triatge</li><li><i class="lg-tri"></i>Triatge (color assignat)</li><li><i class="lg-dec"></i>Enviada al punt de trobada</li><li><i class="lg-dec cov"></i>Coberta (morta)</li><li><i class="lg-dl"></i>Temps límit d'un vermell</li><li><i class="lg-lost">✕</i>Parada</li></ul>
       ${tl.missing ? `<p class="muted small">${tl.missing} ${tl.missing === 1 ? 'víctima no surt' : 'víctimes no surten'} perquè el seu avís no va arribar a entrar.</p>` : ''}
     </section>
     <section class="card mapcard">
@@ -429,7 +429,7 @@ function resultScreen() {
         return `<li class="${ok ? 'good' : 'bad'}">
           <header><b>${esc(v.who)}</b><small>${esc(incName(v.inc))} · ${esc(v.injury)}</small></header>
           <p class="tl">${ic('first-aid-kit')} ${row.cGot ? esc(CONTACT_NAMES[row.cGot]) : 'No atesa'}${v.contact?.at != null ? ` <time>${clockOf(v.contact.at)}</time>` : ''}
-            ${v.deliveredAt ? ` → ${ic('building-hospital')} hospital${v.arrivedAt != null ? ` <time>${clockOf(v.arrivedAt)}</time>` : ''}` : ''}${v.triage ? ` → ${chip(v.triage.color)} <small>${esc(ZONES[v.triage.zone] || '')} · ${v.triage.secs} s</small>` : ''}
+            ${v.deliveredAt != null ? ` → ${ic('building-hospital')} hospital${v.arrivedAt != null ? ` <time>${clockOf(v.arrivedAt)}</time>` : ''}` : ''}${v.triage ? ` → ${chip(v.triage.color)} <small>${esc(ZONES[v.triage.zone] || '')} · ${v.triage.secs} s</small>` : ''}
             ${row.hosp ? ` · correcte: ${chip(row.ref)}` : ''}</p>
           ${ok ? `<p class="okline">${ic('circle-check')} Tot correcte.</p>` : `<ul>${row.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`}
         </li>`;

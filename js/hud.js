@@ -32,8 +32,8 @@ export function minimap(canvas) {
     b.restore();
     // Sense noms de carrer: el minimapa gira amb la marxa i quedarien del revés.
     // Hospital
-    b.fillStyle = '#2e7d32'; b.beginPath(); b.arc(X(HOSPITAL.x), Z(HOSPITAL.z), 9 * sc * 3, 0, 7); b.fill();
-    b.fillStyle = '#fff'; b.fillRect(X(HOSPITAL.x) - 2 * sc * 3, Z(HOSPITAL.z) - 6 * sc * 3, 4 * sc * 3, 12 * sc * 3); b.fillRect(X(HOSPITAL.x) - 6 * sc * 3, Z(HOSPITAL.z) - 2 * sc * 3, 12 * sc * 3, 4 * sc * 3);
+    b.fillStyle = '#2e7d32'; b.beginPath(); b.arc(X(HOSPITAL.door.x), Z(HOSPITAL.door.z), 9 * sc * 3, 0, 7); b.fill();
+    b.fillStyle = '#fff'; b.fillRect(X(HOSPITAL.door.x) - 2 * sc * 3, Z(HOSPITAL.door.z) - 6 * sc * 3, 4 * sc * 3, 12 * sc * 3); b.fillRect(X(HOSPITAL.door.x) - 6 * sc * 3, Z(HOSPITAL.door.z) - 2 * sc * 3, 12 * sc * 3, 4 * sc * 3);
   }
   const ro = new ResizeObserver(sizeIt); ro.observe(canvas); sizeIt();
   return {
@@ -57,7 +57,7 @@ export function minimap(canvas) {
         g.beginPath(); g.arc(ax, by, r0 * (i.sel ? pulse : 1), 0, 7); g.fill(); g.stroke();
         g.fillStyle = '#fff'; g.font = `bold ${Math.round(r0 * 1.1)}px DM Sans`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i.n), ax, by + .5);
       });
-      const [hx, hy] = tp(HOSPITAL.x, HOSPITAL.z);
+      const [hx, hy] = tp(HOSPITAL.door.x, HOSPITAL.door.z);
       if (hx < 0 || hx > cw || hy < 0 || hy > ch) { const ax = Math.max(12, Math.min(cw - 12, hx)), by = Math.max(12, Math.min(ch - 12, hy)); g.fillStyle = '#2e7d32'; g.beginPath(); g.arc(ax, by, 10, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(ax - 2, by - 6, 4, 12); g.fillRect(ax - 6, by - 2, 12, 4); }
       const arrow = (x, y, rot, col, s) => { g.save(); g.translate(x, y); g.rotate(rot); g.fillStyle = col; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -s * 1.3); g.lineTo(s, s); g.lineTo(0, s * .5); g.lineTo(-s, s); g.closePath(); g.fill(); g.stroke(); g.restore(); };
       const s = Math.max(7, 8 * sc * 3);

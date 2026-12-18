@@ -6,7 +6,7 @@ import { BLOCK, STREET, P, CHAMFER, COLS, ROWS, SAGRADA, GLORIES, HOSPITAL, RED_
 import { rng } from '../triage/start.js';
 import { instance, victimModel } from './models.js';
 import { canvasTex, FACADE_STYLES, facadeStyleTex, shopAtlases } from './materials.js';
-import { buildProps, Batch, carGeometry, busGeometry, mat4 } from './props.js';
+import { buildProps, Batch, Kit, carGeometry, busGeometry, mat4 } from './props.js';
 import { createTraffic, laneDistance } from './traffic.js';
 
 const H = BLOCK / 2, DEPTH = 19;
@@ -46,7 +46,7 @@ export const blockCenter = (i, j) => ({ x: (i + .5) * P, z: (j + .5) * P });
 export function buildCity(scene, { seed = 1, quality = 'mid', mats = null, models = null } = {}) {
   const mixers = []; // animacions dels personatges
   const r = rng(seed);
-  const colliders = { blocks: [], circles: [] };
+  const colliders = { blocks: [], circles: [], patients: [] };
   const anim = []; // objectes animats (fars, polsos)
 
   // Terra: asfalt.
@@ -99,7 +99,7 @@ export function buildCity(scene, { seed = 1, quality = 'mid', mats = null, model
     const { x: cx, z: cz } = blockCenter(i, j);
     if (cx > GLORIES.x0 - 1 && cx < GLORIES.x1 + H && j >= -1 && j <= ROWS) continue; // esplanada de les Glòries
     // Vorera
-    const sw = new THREE.ShapeGeometry(octShape(H + 5, CHAMFER + 3)); sw.rotateX(Math.PI / 2); sw.translate(cx, .12, cz); walks.push(sw);
+    const sw = new THREE.ShapeGeometry(octShape(H + 5, CHAMFER + 3)); sw.rotateX(-Math.PI / 2); sw.translate(cx, .12, cz); walks.push(sw);
     const inPlay = i >= 0 && i < COLS && j >= 0 && j < ROWS;
     colliders.blocks.push({ x: cx, z: cz, h: H + 1, c: CHAMFER + 1 });
     if (i === SAGRADA.col && j === SAGRADA.row) continue;
@@ -161,7 +161,7 @@ export function buildCity(scene, { seed = 1, quality = 'mid', mats = null, model
   zebra.count = zi; scene.add(zebra);
 
   sagradaFamilia(scene, blockCenter(SAGRADA.col, SAGRADA.row));
-  const hospital = gloriesHospital(scene, anim);
+  const hospital = gloriesHospital(scene, anim, mats, colliders);
   redZone(scene, colliders, anim, r, models, mixers, batch);
 
   // Runa (obstacles circulars). Els cotxes abandonats, contenidors i la resta de mobiliari són a props.js.
@@ -177,13 +177,52 @@ export function buildCity(scene, { seed = 1, quality = 'mid', mats = null, model
     batch.put('vc', crushedGeo[Math.floor(r() * crushedGeo.length)], mat4(x, 0, z, rot, 0, crushed ? (r() - .5) * .2 : 0, 1, crushed ? .6 : 1, 1));
     colliders.circles.push({ x, z, r: 2.3 });
   };
+  // Restes del sisme als flancs del campament, fora de les rutes d'accés.
+  const ruins = new Kit(), damage = rng(seed ^ 9841);
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 5; k++) {
+      const x = HOSPITAL.x - 20 + k * 14, z = HOSPITAL.z + side * (43 + damage() * 12);
+      const h = 2 + damage() * 7;
+      ruins.box(12, h, .55, '#9d8b7b', x, h / 2, z, .13, side * .13);
+      ruins.box(11, .45, 5, '#81776f', x, h * .37, z - side * 2, .14, side * -.39, .14);
+      for (let j = 0; j < 8; j++) ruins.box(.08, h + 1.3, .08, '#6d4934', x + j - 4, h / 2, z, 0, side * .13);
+      colliders.circles.push({ x, z, r: 6 });
+      for (let j = 0; j < 25; j++) {
+        const size = .4 + damage() * 1.5;
+        batch.put('rubble', dodeca[1], mat4(x + damage() * 12 - 6, size * .4, z - side * damage() * 6, damage() * 6, damage(), 0, size, size * .7, size));
+      }
+    }
+  }
+  batch.put('vc', ruins.geo());
   // Escenari de cada avís.
   const incidents = {};
   INCIDENTS.forEach(inc => {
     const grp = new THREE.Group(); grp.position.set(inc.x, 0, inc.z); scene.add(grp);
-    if (inc.kind === 'facade' || inc.kind === 'school') pile(inc.x + (inc.kind === 'school' ? 7 : 0), inc.z + (inc.kind === 'school' ? 0 : 7), 16, 4.5);
-    if (inc.kind === 'car') { car(inc.x - 3, inc.z + 3, .3, true); car(inc.x + 4, inc.z + 3.5, -.2, true); pile(inc.x, inc.z + 5, 10, 3); }
-    if (inc.kind === 'metro') { const ent = new THREE.Mesh(new THREE.BoxGeometry(6, 2.6, 3), new THREE.MeshLambertMaterial({ color: '#b71c1c' })); ent.position.set(-4, 1.3, -6); grp.add(ent); }
+    // La runa i els vehicles queden a una banda. A l'altra hi ha les víctimes.
+    const vertical = Math.abs(inc.x / P - Math.round(inc.x / P)) < .001;
+    if (vertical) grp.rotation.y = Math.PI / 2;
+    if (inc.kind === 'facade' || inc.kind === 'school')
+      pile(inc.x - (vertical ? 7 : 0), inc.z - (vertical ? 0 : 7), 16, 3.8);
+    if (inc.kind === 'car') {
+      car(inc.x - 3, inc.z - 5.4, .3, true);
+      car(inc.x + 4, inc.z - 5.8, -.2, true);
+      pile(inc.x, inc.z - 6, 10, 2.8);
+    }
+    if (inc.kind === 'metro') {
+      const rail = new Kit();
+      rail.box(6, .18, 3, '#222730', 0, .14, 0);
+      for (const z of [-1.45, 1.45]) {
+        rail.box(6, .4, .18, '#817971', 0, .32, z);
+        rail.box(6, .09, .09, '#43494e', 0, 1.12, z);
+        for (let x = -3; x <= 3; x += .5) rail.box(.04, .7, .04, '#34383d', x, .78, z);
+      }
+      for (let i = 0; i < 7; i++) rail.box(.27, .02, 2.64, '#737881', 2.8 - i * .35, .24, 0);
+      rail.box(.14, 3.4, .14, '#393f44', 2.7, 1.7, 1.4);
+      batch.put('vc', rail.geo(), mat4(inc.x - 4, 0, inc.z - 6));
+      const metro = labelSprite('M  ·  Sagrada Família', '#fff', '#bd142a');
+      metro.position.set(-1.3, 3.45, -4.6); metro.scale.multiplyScalar(.16); grp.add(metro);
+      for (const x of [-6, -4, -2]) colliders.circles.push({ x: inc.x + x, z: inc.z - 6, r: 1.5 });
+    }
     // Balisa de l'avís (cilindre translúcid que palpita).
     const beacon = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 60, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#ff8a3d', transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false }));
     beacon.position.y = 30; grp.add(beacon);
@@ -195,11 +234,14 @@ export function buildCity(scene, { seed = 1, quality = 'mid', mats = null, model
       let f;
       if (m) {
         f = m.obj; m.play('idle'); m.mixer && mixers.push(m.mixer);
-        if (lying) { f.rotation.set(-Math.PI / 2, 0, (k % 2 ? .4 : -.3)); f.position.y = .18; }
+        if (lying) { f.rotation.set(-Math.PI / 2, 0, (k % 2 ? .4 : -.3)); f.position.y = .27; }
         else f.rotation.y = Math.PI * .8;
       } else f = person(v.arch === 'walker' ? '#3f6fb5' : '#7a4a8c', lying, 1.6);
-      const px = -5 + k * 4, pz = 4 + (k % 2) * 2;
-      f.position.x = px; f.position.z = pz; grp.add(f); return f;
+      const px = (k - (inc.victims.length - 1) / 2) * 4, pz = lying ? 6.7 : 5.6;
+      f.position.x = px; f.position.z = pz; grp.add(f);
+      const center = f.localToWorld(new THREE.Vector3(0, lying ? .85 : 0, 0));
+      colliders.patients.push({ x: center.x, z: center.z, r: lying ? 1.15 : .55, figure: f });
+      return f;
     });
     grp.visible = false;
     incidents[inc.id] = { grp, beacon, ring, figs };
@@ -237,7 +279,16 @@ export function person(color, lying = false, scale = 1) {
 }
 
 function sagradaFamilia(scene, c) {
-  const mat = new THREE.MeshLambertMaterial({ color: '#b9a687' }), dark = new THREE.MeshLambertMaterial({ color: '#8c7b62' });
+  const stone = canvasTex(512, 512, ctx => {
+    const random = rng(125);
+    ctx.fillStyle = '#786852'; ctx.fillRect(0, 0, 512, 512);
+    for (let j = 0; j < 32; j++) for (let i = -1; i < 16; i++) {
+      ctx.fillStyle = 'hsl(35, 22%, ' + (55 + random() * 12) + '%)';
+      ctx.fillRect(i * 32 + j % 2 * 16, j * 16, 31, 15);
+    }
+  });
+  stone.repeat.set(4, 3);
+  const mat = new THREE.MeshLambertMaterial({ map: stone }), dark = new THREE.MeshLambertMaterial({ color: '#8c7b62' });
   const g = new THREE.Group(); g.position.set(c.x, 0, c.z);
   const nave = new THREE.Mesh(new THREE.BoxGeometry(60, 26, 34), mat); nave.position.y = 13; g.add(nave);
   const apse = new THREE.Mesh(new THREE.CylinderGeometry(18, 20, 30, 16), mat); apse.position.set(0, 15, -24); g.add(apse);
@@ -246,31 +297,91 @@ function sagradaFamilia(scene, c) {
   tower(0, 0, 86, 7, dark); tower(-12, -6, 66, 5); tower(12, -6, 66, 5); tower(0, -16, 70, 5.5);
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(g);
+  const arches = new Kit();
+  for (let i = -4; i <= 4; i++) {
+    const a = i * .29;
+    const px = Math.sin(a) * 19.5, pz = -24 - Math.cos(a) * 19.5;
+    arches.box(1.1, 21, 2.3, '#ac987a', px, 10.5, pz, -a);
+    arches.add(new THREE.ConeGeometry(1.15, 5, 6), '#988266', px, 23.5, pz);
+    for (let k = 0; k < 2; k++) {
+      const t = a + .09 + .1 * k;
+      arches.box(1.25, 9, .8, '#42444a', Math.sin(t) * 19, 13, -24 - Math.cos(t) * 19, -t);
+    }
+  }
+  const facade = new THREE.Mesh(arches.geo(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  facade.castShadow = true; g.add(facade);
   // Plaça (arbres)
-  const treeMat = new THREE.MeshLambertMaterial({ color: '#4f6b3a' });
-  for (const [dx, dz] of [[-44, -44], [44, -44], [-44, 44], [44, 44], [-44, 0], [44, 0]]) { const t = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6), treeMat); t.position.set(c.x + dx, 6, c.z + dz); t.castShadow = true; scene.add(t); }
+  const grove = new Kit();
+  for (const [dx, dz] of [[-44, -44], [44, -44], [-44, 44], [44, 44], [-44, 0], [44, 0]]) {
+    grove.cyl(.27, .48, 5.2, 8, '#6f5842', dx, 2.6, dz);
+    for (const side of [-1, 1]) {
+      grove.cyl(.11, .23, 3.5, 6, '#6f5842', dx + side * .9, 4.1, dz, 0, 0, -.62 * side);
+      grove.add(new THREE.IcosahedronGeometry(2.85, 1), side > 0 ? '#637c4b' : '#4e6a39', dx + side * 1.65, 6.1, dz);
+    }
+    grove.add(new THREE.IcosahedronGeometry(3.1, 1), '#58723a', dx, 8, dz + 1);
+  }
+  const trees = new THREE.Mesh(grove.geo(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  trees.castShadow = true; g.add(trees);
 }
 
-function gloriesHospital(scene, anim) {
+function gloriesHospital(scene, anim, mats, colliders) {
   const g = new THREE.Group(); g.position.set(HOSPITAL.x, 0, HOSPITAL.z); scene.add(g);
-  const pav = new THREE.Mesh(new THREE.PlaneGeometry(GLORIES.x1 - GLORIES.x0, GLORIES.z1 - GLORIES.z0), new THREE.MeshLambertMaterial({ color: '#8d8a82' }));
-  pav.rotation.x = -Math.PI / 2; pav.position.set((GLORIES.x0 + GLORIES.x1) / 2 - HOSPITAL.x, .08, (GLORIES.z0 + GLORIES.z1) / 2 - HOSPITAL.z); pav.receiveShadow = true; g.add(pav);
-  const tentMat = new THREE.MeshLambertMaterial({ color: '#f1f1ee' });
+  const width = GLORIES.x1 - GLORIES.x0, depth = GLORIES.z1 - GLORIES.z0;
+  const pavement = mats?.asphalt?.clone() || new THREE.MeshLambertMaterial();
+  pavement.color.set('#cdc2ae');
+  const geo = new THREE.PlaneGeometry(width, depth), uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width / 3000, uv.getY(i) * depth / 3000);
+  const pav = new THREE.Mesh(geo, pavement);
+  pav.rotation.x = -Math.PI / 2; pav.position.set((GLORIES.x0 + GLORIES.x1) / 2 - HOSPITAL.x, .025, 0); pav.receiveShadow = true; g.add(pav);
+  const tentMat = new THREE.MeshLambertMaterial({ map: canvasTex(512, 128, ctx => {
+    ctx.fillStyle = '#edece4'; ctx.fillRect(0, 0, 512, 128);
+    for (let i = 0; i < 512; i += 4) {
+      ctx.fillStyle = 'rgba(80,74,63,' + (.035 + .035 * Math.sin(i * 1.7)) + ')';
+      ctx.fillRect(i, 0, 4, 128);
+    }
+    ctx.fillStyle = '#9b9e98';
+    for (let i = 0; i < 512; i += 64) ctx.fillRect(i, 0, 2, 128);
+  }) });
+  const detail = new Kit(), rearSigns = [];
   const tent = (x, z, w, d, label) => {
     const base = new THREE.Mesh(new THREE.BoxGeometry(w, 3.2, d), tentMat); base.position.set(x, 1.6, z);
     // Teulada a dues aigües: prisma triangular amb l'eix al llarg de la tenda i el carener amunt.
     const r = d / 2, rg = new THREE.CylinderGeometry(r, r, w, 3, 1); rg.rotateX(-Math.PI / 2); rg.rotateY(Math.PI / 2); rg.scale(1, .6, d / (r * Math.sqrt(3)));
     const roof = new THREE.Mesh(rg, tentMat); roof.position.set(x, 3.2 + r * .3, z);
     base.castShadow = roof.castShadow = true; g.add(base, roof);
-    if (label) { const s = labelSprite(label); s.position.set(x, 9, z); g.add(s); }
+    const front = x - w / 2;
+    detail.box(w + .08, .5, d + .08, '#354753', x, .32, z);
+    detail.box(.15, 2.7, 3.4, '#24323a', front - .06, 1.36, z);
+    for (const side of [-1, 1]) {
+      detail.box(.35, 2.8, .26, '#b9bcae', front - .16, 1.4, z + side * 1.8);
+      detail.box(.12, 1, 1.65, '#63777e', front - .07, 1.75, z + side * 3.4);
+      detail.box(w + .1, .16, .16, '#566368', x, 3.19, z + side * d / 2);
+    }
+    detail.box(1.9, .16, 4.2, '#42667a', front - .85, 2.85, z);
+    if (label) {
+      const sign = labelSprite(label, '#fff', '#163b54');
+      sign.position.set(front - .25, 4.15, z); sign.scale.multiplyScalar(.44); g.add(sign);
+      if (x > 0) rearSigns.push(sign);
+    }
+    // Mateixa petjada que la tenda, sense bloquejar els passadissos.
+    for (let u = -w / 2 + 4; u <= w / 2 - 3; u += 4)
+      colliders.circles.push({ x: HOSPITAL.x + x + u, z: HOSPITAL.z + z, r: 5.1 });
   };
-  tent(-20, -18, 24, 10, 'TRIATGE'); tent(-20, 0, 24, 10); tent(-20, 18, 24, 10);
+  tent(-20, -18, 24, 10, 'PMA'); tent(-20, 0, 24, 10, 'TRIATGE START'); tent(-20, 18, 24, 10, 'PME');
   tent(12, -24, 22, 10, 'VERMELL'); tent(12, -8, 22, 10, 'GROC'); tent(12, 8, 22, 10, 'VERD'); tent(12, 24, 22, 10);
-  // Creu i heliport
-  const cross = new THREE.Group();
-  const cm = new THREE.MeshBasicMaterial({ color: '#c62828' });
-  const a = new THREE.Mesh(new THREE.BoxGeometry(10, .1, 3), cm), b = new THREE.Mesh(new THREE.BoxGeometry(3, .1, 10), cm);
-  cross.add(a, b); cross.position.set(-20, 5.4, -18); g.add(cross);
+  // Carril de recepció i balises reflectants a la vora de l'anell.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 9; i++) detail.box(3, .025, .24, '#eee9d9', -86 + i * 5, .065, side * 3.2);
+    for (let i = 0; i < 5; i++) {
+      const x = -63 + i * 6, z = side * 4.5;
+      detail.box(.62, .09, .62, '#27292a', x, .075, z);
+      detail.cyl(.06, .26, .85, 8, '#f76421', x, .54, z);
+      detail.cyl(.13, .17, .16, 8, '#fff', x, .6, z);
+    }
+    detail.box(4, .03, .52, '#fff', -55, .08, side * 1.16, side * .61);
+  }
+  const fittings = new THREE.Mesh(detail.geo(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  fittings.castShadow = true; fittings.receiveShadow = true; g.add(fittings);
   const heli = new THREE.Mesh(new THREE.RingGeometry(9, 10.5, 40), new THREE.MeshBasicMaterial({ color: '#f4d03f', side: THREE.DoubleSide }));
   heli.rotation.x = -Math.PI / 2; heli.position.set(52, .12, -60); g.add(heli);
   const hs = labelSprite('H', '#f4d03f', 'rgba(0,0,0,0)'); hs.position.set(52, 1, -60); hs.scale.set(10, 5, 1); g.add(hs);
@@ -278,11 +389,11 @@ function gloriesHospital(scene, anim) {
   const dock = new THREE.Mesh(new THREE.RingGeometry(HOSPITAL.r - 2, HOSPITAL.r, 48), new THREE.MeshBasicMaterial({ color: '#2e7d32', transparent: true, opacity: .85, side: THREE.DoubleSide }));
   dock.rotation.x = -Math.PI / 2; dock.position.set(HOSPITAL.door.x - HOSPITAL.x, .2, HOSPITAL.door.z - HOSPITAL.z); g.add(dock);
   anim.push(t => { dock.material.opacity = .45 + .4 * Math.abs(Math.sin(t * 2)); });
-  const sign = labelSprite('HOSPITAL DE CAMPANYA · GLÒRIES', '#ffffff', '#1E2742'); sign.position.set(HOSPITAL.door.x - HOSPITAL.x + 20, 14, HOSPITAL.door.z - HOSPITAL.z - 40); sign.scale.set(26, 3.3, 1); g.add(sign);
+  const sign = labelSprite('HOSPITAL DE CAMPANYA · GLÒRIES', '#ffffff', '#1E2742'); sign.position.set(-31, 8.3, 0); sign.scale.set(22, 1.9, 1); g.add(sign);
   // Torre Glòries (fita)
   const tg = new THREE.Mesh(new THREE.CapsuleGeometry(14, 90, 6, 20), new THREE.MeshLambertMaterial({ color: '#4d6fa8' }));
   tg.position.set(GLORIES.x1 + 90 - HOSPITAL.x, 59, P * 1.5 - HOSPITAL.z); tg.castShadow = true; g.add(tg);
-  return { group: g, dock };
+  return { group: g, dock, rearSigns };
 }
 
 function redZone(scene, colliders, anim, r, models, mixers, batch) {
@@ -298,7 +409,7 @@ function redZone(scene, colliders, anim, r, models, mixers, batch) {
   colliders.circles.push({ x: cx - 30, z: cz + 2, r: 4.6 });
   for (let k = 0; k < 5; k++) {
     const m = instance(models, 'bomber'); const b = m ? m.obj : person('#2b2b2b', false);
-    if (m) { m.play(k % 2 ? 'walk' : 'idle'); m.mixer && mixers.push(m.mixer); b.rotation.y = k * 1.3; }
+    if (m) { m.play('idle'); m.mixer && mixers.push(m.mixer); b.rotation.y = k * 1.3; }
     b.position.set(cx - 10 + k * 6, 0, cz - 3 + (k % 2) * 4); scene.add(b);
   }
   const dd = new THREE.DodecahedronGeometry(1, 0);
