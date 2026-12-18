@@ -311,3 +311,16 @@ html, body { overflow-x: clip; }
   .at-vit div { grid-template-columns: 1fr; gap: .1rem; }
   .at-vit dt { font-size: .8rem; } .at-vit dd { font-size: .98rem; }
 }
+
+/* ---------- F5: rànquing de la classe ---------- */
+.rkst { margin: .6rem 0 0; display: flex; align-items: center; gap: .45rem; font-size: .9rem; color: var(--muted); }
+.rkst.ok { color: #7ee2a0; } .rkst.warn { color: #ffb020; }
+.rktab { width: 100%; border-collapse: collapse; margin: .3rem 0 .6rem; font-variant-numeric: tabular-nums; }
+.rktab th { text-align: left; font-family: var(--cond); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; color: var(--muted); padding: .4rem .5rem; border-bottom: 1px solid var(--glass-line); }
+.rktab td { padding: .45rem .5rem; border-bottom: 1px solid rgb(255 255 255 / .06); }
+.rktab tr.me td { background: rgb(242 232 0 / .12); }
+.rktab .you { font-family: var(--cond); text-transform: uppercase; font-size: .75rem; background: var(--sem); color: var(--sem-ink); padding: .05rem .35rem; margin-left: .3rem; }
+.medal { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; font-weight: 800; color: #141400; }
+.medal.m1 { background: #f2c200; } .medal.m2 { background: #c9d1dc; } .medal.m3 { background: #d08a4e; }
+.rk { display: inline-grid; place-items: center; min-width: 1.7rem; font-family: var(--cond); font-weight: 800; padding: 0 .3rem; }
+.rk-S { background: var(--sem); color: var(--sem-ink); } .rk-A { background: #3ccf7f; color: #062; } .rk-B { background: #2f7bff; color: #fff; } .rk-C { background: #ffb020; color: #331; } .rk-D { background: #ff5a4f; color: #fff; }

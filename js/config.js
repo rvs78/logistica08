@@ -15,3 +15,7 @@ export const AUTHOR = 'Rubén Vallejo Sáez';
 export const EMAIL = 'ruben.vallejo@isvh.cat';
 // Presentació de la unitat (enllaç públic del Canva, el mateix que logistica07).
 export const CANVA = 'https://www.canva.com/d/lKxb0P1eJXrR-hj';
+// F5 · Rànquing de classe (Google Sheets + Apps Script, vegeu tools/sheets/README.md).
+// Enganxa aquí l'URL de l'aplicació web (…/exec). Buit = rànquing desactivat.
+export const RANKING_URL = '';
+export const RANKING_KEY = 'rbcn-tes1m'; // ha de coincidir amb KEY a tools/sheets/Code.gs

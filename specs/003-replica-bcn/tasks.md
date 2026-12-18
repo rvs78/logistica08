@@ -60,3 +60,9 @@
 - [x] T43 Puntuació: el bloc «Camí de l'algoritme» passa a «Maniobres immediates»; la zona la posa el PMA segons el color
 - [x] T44 Ciutat: façanes variades, botigues (noms inventats), runa, contenidors, senyals, trànsit, gent corrent i agents de trànsit
 - [ ] T45 Validar amb la UD3 (diap. 30–31) les maniobres immediates i la RCP com a opció incorrecta
+
+# Tasques · F5 rànquing de classe (18-12-2026)
+- [x] T46 Apps Script per al full de càlcul (`tools/sheets/Code.gs`): una fila per partida, rànquing amb la millor partida de cada alumne, només nom i inicial; sense duplicats; evita fórmules injectades
+- [x] T47 El joc envia cada partida en acabar i la deixa a la safata si no hi ha connexió (`js/ranking.js`)
+- [x] T48 «Rànquing de la classe» al menú de títol i al balanç (top 3 amb medalles, «tu» destacat)
+- [ ] T49 El professor crea el full, implementa l'Apps Script i enganxa l'URL a `RANKING_URL` (`tools/sheets/README.md`)

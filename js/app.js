@@ -12,6 +12,7 @@ import { modelPreview } from './preview.js';
 import { loadModels } from './world/models.js';
 import { buildReport } from './report.js';
 import { timeline, timelineSVG, drawRouteMap } from './debrief.js';
+import { rankingOn, rowOf, submit, flush, pending as rkPending, fetchRanking, shortName } from './ranking.js';
 import { $, $$, esc, ic, dialog, toast } from './ui.js';
 import * as sfx from './audio/sfx.js';
 
@@ -103,6 +104,7 @@ function login() {
         <nav class="ts-menu" aria-label="Menú principal">
           <button class="mi primary" data-m="start">${ic('player-play')}<span>Comença</span></button>
           <button class="mi" data-m="how">${ic('help')}<span>Com es juga</span></button>
+          <button class="mi" data-m="rank">${ic('trophy')}<span>Rànquing de la classe</span></button>
           <button class="mi" data-m="opts">${ic('adjustments')}<span>Opcions</span></button>
           <button class="mi" data-m="intro">${ic('refresh')}<span>Torna a veure la intro</span></button>
         </nav>
@@ -131,6 +133,7 @@ function login() {
     const m = b.dataset.m;
     if (m === 'start') { const c = $('.ts-card'); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); c.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }); $('#lg input[name=name]').focus({ preventScroll: true }); }
     if (m === 'opts') options();
+    if (m === 'rank') rankingDialog();
     if (m === 'how') briefing();
     if (m === 'intro') playIntro().then(() => $('.ts-menu .mi')?.focus());
   });
@@ -147,6 +150,7 @@ function login() {
     let prev = null; try { prev = JSON.parse(localStorage.getItem(STORE + ':' + email)); } catch { /* */ }
     s = prev && prev.v === VERSION ? prev : fresh(email, name);
     s.name = name;
+    flush(); // partides pendents d'enviar al rànquing
     if (s.view === 'play' && !s.game) s.view = 'brief';
     save(); render();
   };
@@ -303,8 +307,37 @@ async function startGame() {
 }
 function finishGame() {
   const g = s.game, r = evaluate(g);
-  s.attempts.push({ at: Date.now(), n: g.n, grade: r.grade, total: r.total, secs: Math.round(g.t), stats: r.stats, game: g });
+  const a = { at: Date.now(), n: g.n, grade: r.grade, total: r.total, secs: Math.round(g.t), stats: r.stats, game: g };
+  s.attempts.push(a);
   s.game = null; s.view = 'result'; save(); render();
+  // F5: envia la partida al rànquing de la classe (si el professor l'ha activat).
+  if (rankingOn()) { a.rk = 'sending'; rkStatus(a); submit(rowOf(s, a, r)).then(st => { a.rk = st; save(); rkStatus(a); }).catch(() => { a.rk = 'queued'; save(); rkStatus(a); }); }
+}
+function rkStatus(a) {
+  const el = $('#rkSt'); if (!el) return;
+  const t = { sending: [ 'loader', 'Enviant el resultat al rànquing de la classe…', '' ], sent: ['circle-check', 'Resultat enviat al rànquing de la classe.', 'ok'], queued: ['wifi-off', 'No s\'ha pogut enviar el resultat: es tornarà a provar quan tornis a entrar.', 'warn'] }[a.rk];
+  if (!t) { el.hidden = true; return; }
+  el.hidden = false; el.className = `rkst ${t[2]}`; el.innerHTML = `${ic(t[0])} ${t[1]}`;
+}
+/* ---------------- Rànquing de la classe (F5) ---------------- */
+const rankOfG = g => g >= 9 ? 'S' : g >= 7.5 ? 'A' : g >= 6 ? 'B' : g >= 5 ? 'C' : 'D';
+async function rankingDialog() {
+  const mine = s?.attempts?.length ? Math.max(...s.attempts.map(x => x.grade)) : null, myName = s?.name ? shortName(s.name) : null;
+  const d = dialog(`${ic('trophy')} Rànquing de la classe · ${esc(GROUP)}`, `<div id="rkBody" aria-live="polite"><p class="muted">${rankingOn() ? 'Carregant el rànquing…' : ''}</p></div>
+    <p class="muted small">Es mostra la millor partida de cada alumne, amb el nom i la inicial del cognom. Les notes completes i els informes són al full del professor.</p>
+    <div class="row end"><button class="btn ghost" data-close>Tanca</button></div>`, { wide: true, cls: 'rkdlg' });
+  const body = $('#rkBody', d.el);
+  if (!rankingOn()) { body.innerHTML = `<p class="okline">${ic('info-circle')} El professor encara no ha activat el rànquing d'aquesta classe.</p>`; return; }
+  try {
+    const j = await fetchRanking();
+    if (!j.rows.length) { body.innerHTML = '<p class="muted">Encara no hi ha cap partida al rànquing. Sigues el primer!</p>'; return; }
+    let marked = false;
+    body.innerHTML = `<table class="rktab"><caption class="sr-only">Rànquing: posició, alumne, nota, qualificació, vermells a temps i partides</caption>
+      <thead><tr><th scope="col">#</th><th scope="col">Alumne</th><th scope="col">Nota</th><th scope="col">Rang</th><th scope="col">Vermells a temps</th><th scope="col">Partides</th></tr></thead>
+      <tbody>${j.rows.map(x => { const me = !marked && myName && x.name === myName && mine != null && Math.abs(x.grade - mine) < .05; if (me) marked = true;
+        return `<tr class="${me ? 'me' : ''}${x.pos <= 3 ? ' top' : ''}"><td>${x.pos <= 3 ? `<span class="medal m${x.pos}">${x.pos}</span>` : x.pos}</td><td>${esc(x.name)}${me ? ' <b class="you">tu</b>' : ''}</td><td><b>${dec(Number(x.grade).toFixed(1))}</b></td><td><span class="rk rk-${rankOfG(x.grade)}">${rankOfG(x.grade)}</span></td><td>${esc(x.saved)}</td><td>${x.games}</td></tr>`; }).join('')}</tbody></table>
+      <p class="muted small">${j.total} alumnes al rànquing${j.total > j.rows.length ? ` (es mostren els ${j.rows.length} primers)` : ''}.${rkPending() ? ` Tens ${rkPending()} partida(es) pendents d'enviar.` : ''}</p>`;
+  } catch { body.innerHTML = `<p class="warnline">${ic('wifi-off')} No s'ha pogut carregar el rànquing. Torna-ho a provar d'aquí a una estona.</p>`; }
 }
 // Sense WebGL: les víctimes que s'han de traslladar passen directament a l'atenció a bord (el primer contacte es dona per fet).
 function triageOnly() {
@@ -329,8 +362,10 @@ function resultScreen() {
       <div class="rmain"><div class="row ractions top">
         <button class="btn case" id="bPdf">${ic('file-download')} Informe PDF</button>
         <button class="btn ghost" id="bAgain">${ic('refresh')} Nova partida</button>
+        <button class="btn ghost" id="bRank">${ic('trophy')} Rànquing de la classe</button>
         <a class="btn ghost" href="${CANVA}" target="_blank" rel="noopener">${ic('presentation')} Repassa la UD3 (START)</a>
       </div>
+      <p class="rkst" id="rkSt" role="status" hidden></p>
       <div class="blocks">${r.blocks.map(b => `<div class="blk"><p><b>${b.n}</b><span>${dec(b.pts)} / ${b.max} · ${b.pct} %</span></p><div class="bar ${pctCls(b.pct)}"><i style="width:${b.pct}%"></i></div></div>`).join('')}</div></div>
     </header>
     <div class="rstats">
@@ -390,6 +425,7 @@ function resultScreen() {
   $('#mapStats').innerHTML = [['Distància recorreguda', km(ms.dist)], ['A peu', km(ms.foot)], ['Xocs', String(ms.crashes)], ['Entrades a zona vermella', String(ms.red)]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   $('#routeMap').setAttribute('aria-label', `Mapa del recorregut: ${km(ms.dist)} recorreguts, ${km(ms.foot)} a peu, ${ms.crashes} xocs i ${ms.red} entrades a la zona vermella. Avisos atesos: ${(g.announced || []).length}.`);
   $('#bAgain').onclick = () => { s.game = null; go('brief'); };
+  $('#bRank').onclick = rankingDialog; rkStatus(a);
   $('[data-top]').onclick = () => { scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); $('#bPdf').focus({ preventScroll: true }); };
   $('#bPdf').onclick = async () => {
     const b = $('#bPdf'); b.disabled = true;
